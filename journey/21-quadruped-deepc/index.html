@@ -2032,6 +2032,15 @@
 
 
 <h1 id="21-quadruped-deepc-a-longer-window-lifts-the-go1-from-2278-to-6078">21. Quadruped DeePC — a longer window lifts the Go1 from 22/78 to 60/78<a class="headerlink" href="#21-quadruped-deepc-a-longer-window-lifts-the-go1-from-2278-to-6078" title="Permanent link">&para;</a></h1>
+<blockquote>
+<p><strong>Note (2026-11-19).</strong> Everything below was measured on the open-loop trot
+(joint-angle targets to position servos), which has since been removed: the Go1
+now runs only on the torque-level force walker (<code>quadruped/force_walker.py</code>), and
+<code>scripts/measure_quadruped_lag.py</code> and <code>scripts/check_go1_gait.py</code> are gone. The
+re-measure commands here reproduce these numbers only from git history before that
+date. On the force walker, plain DeePC reaches 36/40 tune (no pushes), and the
+comparison baseline is the paper-form controller (<code>PaperDPC</code>, see <code>CLAUDE.md</code>).</p>
+</blockquote>
 <h2 id="decision">Decision<a class="headerlink" href="#decision" title="Permanent link">&para;</a></h2>
 <p>The DeePC baseline for <code>QuadrupedGoal-v0</code> is <strong>plain DeePC with <code>T_ini = 20</code>,
 <code>N = 25</code></strong>. Everything else is copied from the unicycle: four heading-keyed
