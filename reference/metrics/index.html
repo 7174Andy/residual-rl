@@ -2304,7 +2304,7 @@ every new library set is screened with; a controller cannot outperform the data 
 predicts from, so a failed gate ends the investigation before the expensive part.</p>
 <hr />
 <h2 id="open-loop-is-the-data-informative">Open-loop: is the data informative?<a class="headerlink" href="#open-loop-is-the-data-informative" title="Permanent link">&para;</a></h2>
-<p>All three come from <code>scripts/verify_libraries.py::probe</code> (Panda) and its Reacher
+<p>All three came from <code>verify_libraries.py::probe</code> (Panda; removed with the anchor pipeline, see journey 11) and its Reacher
 and Select-DPC twins, scored on a held-out trajectory the library never saw.</p>
 <h3 id="skill-the-one-that-carries-the-coverage-argument"><code>skill</code> — the one that carries the coverage argument<a class="headerlink" href="#skill-the-one-that-carries-the-coverage-argument" title="Permanent link">&para;</a></h3>
 <div class="arithmatex">\[\text{skill} = 1 - \frac{\operatorname{MSE}(\hat{y}_{\text{tip}},\, y_{\text{tip}})}{\operatorname{MSE}(y_{\text{tip},0},\, y_{\text{tip}})}\]</div>
@@ -2447,7 +2447,7 @@ convention as an artefact — a column is a 17-sample window that itself travers
 0.58 rad, so the check was necessary.</p>
 <h3 id="r_k-what-coverage-costs"><code>r_K</code> — what coverage costs<a class="headerlink" href="#r_k-what-coverage-costs" title="Permanent link">&para;</a></h3>
 <p>Worst-case distance from a task configuration to its nearest anchor, given <code>K</code>
-anchors (<code>scripts/anchor_coverage.py</code>, farthest-point).</p>
+anchors (farthest-point; the <code>anchor_coverage.py</code> script was removed with the anchor pipeline).</p>
 <p><strong>How it counts.</strong> <code>r_K</code> decays as a clean power law with <strong>no elbow</strong>, so the
 anchor count needed to reach a target radius is an extrapolation rather than a
 guess: ~570 anchors at <code>d = 3.1</code>, ~165,000 at <code>d = 5.7</code>. Without the power-law

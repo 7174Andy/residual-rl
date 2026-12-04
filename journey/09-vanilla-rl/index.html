@@ -2382,9 +2382,8 @@ four failures, <strong>gained 4 / lost 0</strong>. The feared wider dead zone ne
   conclusion 5.</strong></li>
 <li><strong>Heading-augmented vanilla observation.</strong> Appending <code>(sin δ, cos δ)</code> would close the
   POMDP hole; does the per-step heading cost drop toward DeePC's?</li>
-<li><strong>Robustness to plant perturbation.</strong> Wrappers exist (<code>two_wheel_robot/env/perturbations.py</code>:
-  state disturbance, actuator-gain mismatch, control latency), but <strong>no results are reported
-  here</strong> — the metric isn't settled yet. Two blockers: the frozen clone is a poor stand-in for
+<li><strong>Robustness to plant perturbation.</strong> Wrappers were built (state disturbance, actuator-gain
+  mismatch, control latency; removed 2026-12-04, recoverable from git), but <strong>no results were reported</strong> — the metric isn't settled yet. Two blockers: the frozen clone is a poor stand-in for
   DeePC on exactly this axis (DeePC re-solves its QP every step; the clone cannot), and at 5
   training seeds the per-model scatter swamps the between-arm differences.</li>
 </ul>
