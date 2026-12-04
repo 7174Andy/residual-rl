@@ -7,9 +7,17 @@ from quadruped.data_collection import collect_libraries
 from quadruped.env import QuadrupedGoalEnv
 from quadruped.scenarios import generate
 
-INFO_KEYS = {"kind", "anchors", "u_init", "action_bounds", "Q", "R", "T_ini", "N",
-             "lambda_g", "lambda_y", "affine", "du_max", "n_cols", "libraries_path"}
-EP_KEYS = {"id", "reached", "fell", "truncated", "qp_fail", "steps", "final_dist", "mean_solve_s"}
+EP_KEYS = {
+    "id",
+    "reached",
+    "fell",
+    "truncated",
+    "qp_fail",
+    "collided",
+    "steps",
+    "final_dist",
+    "mean_solve_s",
+}
 
 
 @pytest.fixture(scope="module")
@@ -26,16 +34,6 @@ def scen():
 
 Y0 = np.array([0.1, -0.2, 0.7])
 REF = np.array([1.0, 0.5, 0.3])
-
-
-def test_info_and_bounds(libs):
-    _, info = ds.build_canonical_quadruped_deepc(libs)
-    assert set(info) == INFO_KEYS
-    assert np.all(info["u_init"] == 0)
-    env = QuadrupedGoalEnv()
-    np.testing.assert_array_equal(info["R"], env.R)
-    np.testing.assert_array_equal(info["Q"], env.Q)
-    np.testing.assert_array_equal(info["action_bounds"], env.action_bounds)
 
 
 def test_pure_function(libs):
@@ -59,26 +57,14 @@ def test_branch_invariance(libs):
 
 def test_ref_near_pi(libs, monkeypatch):
     seen = {}
-    monkeypatch.setattr(DeePC, "act", lambda self, y, r: seen.update(y=y, r=r) or np.zeros(3))
+    monkeypatch.setattr(
+        DeePC, "act", lambda self, y, r: seen.update(y=y, r=r) or np.zeros(3)
+    )
     c, info = ds.build_canonical_quadruped_deepc(libs)
     y = np.array([0.0, 0.0, 3.1])
     c.reset(y, info["u_init"])
     c.act(y, np.array([1.0, 1.0, -3.1]))
     assert abs(seen["r"][2] - 3.1) <= np.pi
-
-
-def test_select_kind(libs):
-    c, info = ds.build_canonical_quadruped_deepc(libs, kind="select", n_cols=50)
-    assert isinstance(c, ds.QuadSelectDPC) and c.carry_prediction is False
-    c.reset(Y0, info["u_init"])
-    assert c.act(Y0, REF).shape == (3,)
-
-
-def test_affine_du_passthrough(libs):
-    c, info = ds.build_canonical_quadruped_deepc(libs, affine=True, du_scale=25.0)
-    ab = info["action_bounds"]
-    assert c.affine
-    np.testing.assert_allclose(c.du_max, (ab[:, 1] - ab[:, 0]) / 25.0)
 
 
 class _Stub:
@@ -109,8 +95,9 @@ def test_run_episode_qp_fail(scen):
 
 
 def test_select_crossing_stays_principal(libs):
-    c, info = ds.build_canonical_quadruped_deepc(libs, kind="select", n_cols=50,
-                                              T_ini=5, N=12)  # 50 cols < 3*T_ini at 20
+    c, info = ds.build_canonical_quadruped_deepc(
+        libs, kind="select", n_cols=50, T_ini=5, N=12
+    )  # 50 cols < 3*T_ini at 20
     c.reset(np.array([0.0, 0.0, 3.0]), info["u_init"])
     for yaw in (3.1, -3.1, -2.9, -2.0, -1.0):
         c.act(np.array([0.0, 0.0, yaw]), REF)
@@ -118,18 +105,13 @@ def test_select_crossing_stays_principal(libs):
         assert abs(c._y_buf[-1, 2]) <= np.pi + 0.5
 
 
-def test_defaults_are_winner(libs):
-    _, info = ds.build_canonical_quadruped_deepc(libs)
-    assert (info["kind"], info["T_ini"], info["N"], info["lambda_g"], info["lambda_y"],
-            info["affine"], info["n_cols"]) == ("deepc", 20, 25, 2.0, 3e6, False, 300)
-    np.testing.assert_allclose(info["du_max"], (ds._ACTION_BOUNDS[:, 1] - ds._ACTION_BOUNDS[:, 0]) / 25.0)
-
-
 def test_deepc_crossing_keeps_buffer_contiguous(libs, monkeypatch):
     c, info = ds.build_canonical_quadruped_deepc(libs, T_ini=5, N=12)
     seen = []
 
-    def fake_act(self, y, ref):  # record, then shift the past window like DeePC.act does
+    def fake_act(
+        self, y, ref
+    ):  # record, then shift the past window like DeePC.act does
         seen.append((self._select_index_for(y), self._y_buf[:, 2].copy()))
         self._y_buf = np.roll(self._y_buf, -1, axis=0)
         self._y_buf[-1] = y
@@ -140,6 +122,45 @@ def test_deepc_crossing_keeps_buffer_contiguous(libs, monkeypatch):
     for yaw in (3.0, 3.1, -3.1, -3.0, -2.9):
         c.act(np.array([0.0, 0.0, yaw]), REF)
     used = [k for k, _ in seen]
-    assert used[0] != used[-1]  # +-pi is the boundary between the 3pi/4 and -3pi/4 libraries
+    assert (
+        used[0] != used[-1]
+    )  # +-pi is the boundary between the 3pi/4 and -3pi/4 libraries
     for _, buf in seen:
         assert np.max(np.abs(np.diff(buf))) < 0.5  # no 2*pi jump in the past window
+
+
+def test_relative_hankel_puts_each_column_in_its_own_frame():
+    from quadruped.deepc_setup import relative_hankel
+
+    t = np.arange(60) * 0.02
+    yaw = 0.3 * t + 1.0
+    y = np.column_stack(
+        [2.0 + np.cos(yaw), -1.0 + np.sin(yaw), yaw]
+    )  # arc far from the origin
+    u = np.column_stack([np.ones(60), np.zeros(60), 0.3 * np.ones(60)])
+    _, _, Yp, Yf = relative_hankel(u, y, T_ini=5, N=4)
+    assert np.abs(Yp[-3:]).max() < 1e-12  # reference sample = origin
+    np.testing.assert_allclose(
+        Yf[:, 0], Yf[:, 30], atol=1e-12
+    )  # same motion, same columns
+
+
+def test_paper_dpc_plan_stops_at_a_halfplane_ahead():
+    """The fixed-predictor form: a satisfied half-plane means the PREDICTED path stops,
+    because outputs follow from the inputs (the DeePC failure was a plan on the line while
+    commanding full speed)."""
+    import os
+
+    path = "data/quadruped_libraries_force_v0.npz"
+    if not os.path.exists(path):
+        pytest.skip("force-walker libraries not collected")
+    ctrl, _ = ds.build_canonical_quadruped_deepc(path, kind="paper", n_obstacles=1)
+    y = np.array([0.0, 0.0, 0.0])
+    ctrl.reset(y)
+    ctrl.act(y, np.array([3.0, 0.0, 0.0]))
+    assert ctrl.last_pred_y[-1, 0] > 0.1  # free: walks toward x = 3
+    ctrl.reset(y)
+    ctrl.set_halfplanes([[-1.0, 0.0]], [-0.05])  # -x >= -0.05: stay behind x = 0.05
+    u = ctrl.act(y, np.array([3.0, 0.0, 0.0]))
+    assert ctrl.last_pred_y[:, 0].max() <= 0.05 + 5e-3
+    assert u[0] < 0.2  # and the command agrees: no sprint

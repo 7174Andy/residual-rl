@@ -1,5 +1,13 @@
 # 21. Quadruped DeePC — a longer window lifts the Go1 from 22/78 to 60/78
 
+> **Note (2026-11-19).** Everything below was measured on the open-loop trot
+> (joint-angle targets to position servos), which has since been removed: the Go1
+> now runs only on the torque-level force walker (`quadruped/force_walker.py`), and
+> `scripts/measure_quadruped_lag.py` and `scripts/check_go1_gait.py` are gone. The
+> re-measure commands here reproduce these numbers only from git history before that
+> date. On the force walker, plain DeePC reaches 36/40 tune (no pushes), and the
+> comparison baseline is the paper-form controller (`PaperDPC`, see `CLAUDE.md`).
+
 ## Decision
 
 The DeePC baseline for `QuadrupedGoal-v0` is **plain DeePC with `T_ini = 20`,

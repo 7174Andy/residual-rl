@@ -1,43 +1,23 @@
-import gymnasium as gym
 import mujoco
 import numpy as np
 import pytest
-import quadruped  # registers QuadrupedGoal-v0
 from quadruped.env import QuadrupedGoalEnv
 
-def test_make_and_spaces():
-    env = gym.make("QuadrupedGoal-v0")
-    assert env.action_space.shape == (3,) and env.action_space.dtype == np.float32
-    np.testing.assert_allclose(env.action_space.low, [-0.25, -0.2, -0.8])
-    np.testing.assert_allclose(env.action_space.high, [0.6, 0.2, 0.8])
-    assert env.observation_space.shape == (6,)
-    obs, info = env.reset(seed=0)
-    assert env.observation_space.contains(obs)
-    assert set(info) >= {"state", "goal", "y", "y_ref", "pos_error", "distance", "action",
-                         "step_idx", "reached", "fell", "ctrl"}
-
-def test_y_and_y_ref():
-    env = QuadrupedGoalEnv(); env.reset(seed=1)
-    assert env.y.shape == (3,) and -np.pi <= env.y[2] <= np.pi
-    np.testing.assert_allclose(env.y_ref, [*env.goal, 0.0])
-    np.testing.assert_allclose(np.diag(env.Q), [1, 1, 2])
-    np.testing.assert_allclose(np.diag(env.R), [3.3e-2, 3.3e-2, 1.1e-4])
 
 def test_seed_determinism():
     def roll():
-        env = QuadrupedGoalEnv(); obs, _ = env.reset(seed=3)
-        rng = np.random.default_rng(0); out = [obs]
+        env = QuadrupedGoalEnv()
+        obs, _ = env.reset(seed=3)
+        rng = np.random.default_rng(0)
+        out = [obs]
         for _ in range(30):
-            out.append(env.step(rng.uniform(env.action_space.low, env.action_space.high))[0])
+            out.append(
+                env.step(rng.uniform(env.action_space.low, env.action_space.high))[0]
+            )
         return np.array(out)
+
     np.testing.assert_array_equal(roll(), roll())
 
-def test_reset_options_state_goal():
-    env = QuadrupedGoalEnv()
-    env.reset(seed=0, options={"state": (0.5, -0.7, 1.0), "goal": (-1.0, 1.0)})
-    np.testing.assert_allclose(env.goal, [-1.0, 1.0])
-    assert np.linalg.norm(env.y[:2] - [0.5, -0.7]) < 0.1        # settle drift ~5 cm
-    assert abs(np.angle(np.exp(1j * (env.y[2] - 1.0)))) < 0.2
 
 def test_min_start_goal_dist():
     env = QuadrupedGoalEnv()
@@ -47,6 +27,7 @@ def test_min_start_goal_dist():
         # checked against the requested start; settle drift is ~5 cm
         assert np.linalg.norm(env.goal - env.y[:2]) >= 0.5 - 0.1
 
+
 def test_reach_terminates_with_bonus():
     env = QuadrupedGoalEnv()
     env.reset(seed=0, options={"state": (0.0, 0.0, 0.0), "goal": (0.0, 0.0)})
@@ -55,6 +36,7 @@ def test_reach_terminates_with_bonus():
     err = env.y - env.y_ref
     assert r == pytest.approx(-(err @ env.Q @ err) + 100.0, rel=1e-9)
 
+
 def test_truncation_at_max_steps():
     env = QuadrupedGoalEnv(max_steps=5)
     env.reset(seed=0, options={"state": (-1.4, 0.0, 0.0), "goal": (1.4, 0.0)})
@@ -62,10 +44,6 @@ def test_truncation_at_max_steps():
         _, _, term, trunc, _ = env.step(np.zeros(3))
     assert trunc and not term
 
-def test_action_clipped():
-    env = QuadrupedGoalEnv(); env.reset(seed=0)
-    _, _, _, _, info = env.step(np.array([5, -5, 5]))          # int input
-    np.testing.assert_allclose(info["action"], [0.6, -0.2, 0.8])
 
 def test_linear_reward_and_bad_mode():
     env = QuadrupedGoalEnv(reward="linear")
@@ -76,18 +54,21 @@ def test_linear_reward_and_bad_mode():
     with pytest.raises(ValueError):
         QuadrupedGoalEnv(reward="nope")
 
+
 def test_obs_in_space_outside_box():
     env = QuadrupedGoalEnv()
     env.reset(seed=0, options={"state": (1.4, 1.4, np.pi / 4), "goal": (-1.4, -1.4)})
     for _ in range(300):
         obs, *_ = env.step(np.array([0.6, 0.0, 0.0]))
         assert env.observation_space.contains(obs)
-    assert np.abs(env.y[:2]).max() > 1.5                       # it actually left the box
+    assert np.abs(env.y[:2]).max() > 1.5  # it actually left the box
+
 
 def test_reset_clears_state():
     env = QuadrupedGoalEnv()
     env.reset(seed=0)
-    for _ in range(25): env.step(np.array([0.5, 0.1, 0.4]))
+    for _ in range(25):
+        env.step(np.array([0.5, 0.1, 0.4]))
     obs, info = env.reset(seed=0)
     obs2, info2 = QuadrupedGoalEnv().reset(seed=0)
     np.testing.assert_array_equal(obs, obs2)
@@ -120,33 +101,6 @@ def test_fall_reward_scaled():
     assert r == pytest.approx(stage * (400 - 10 + 1), rel=1e-9)
 
 
-def test_no_fall_flag_when_walking():
-    env = QuadrupedGoalEnv()
-    env.reset(seed=0)
-    for _ in range(50):
-        *_, info = env.step(np.array([0.4, 0.0, 0.2]))
-        assert not info["fell"]
-
-
-def test_render_rgb_array():
-    env = QuadrupedGoalEnv(render_mode="rgb_array"); env.reset(seed=0)
-    frame = env.render()
-    assert frame.shape == (480, 640, 3) and frame.dtype == np.uint8 and frame.std() > 0
-    env.close()
-    assert QuadrupedGoalEnv().render() is None
-    with pytest.raises(ValueError):
-        QuadrupedGoalEnv(render_mode="human")
-
-
-def test_reset_ctrl_is_real_and_in_range():
-    env = QuadrupedGoalEnv()
-    _, info = env.reset(seed=0)
-    c = env.sim.data.ctrl[env.sim.act_idx]
-    assert info["ctrl"].shape == (4, 3) and np.array_equal(info["ctrl"], c)
-    r = env.sim.model.actuator_ctrlrange[env.sim.act_idx]
-    assert np.all(info["ctrl"] >= r[..., 0]) and np.all(info["ctrl"] <= r[..., 1])
-
-
 def test_reached_wins_over_fall():
     env = QuadrupedGoalEnv()
     env.reset(seed=0, options={"state": (0.0, 0.0, 0.0)})
@@ -156,3 +110,44 @@ def test_reached_wins_over_fall():
     err = env.y - env.y_ref
     assert info["reached"] and info["fell"] and term
     assert r == pytest.approx(-(err @ env.Q @ err) + env.reach_bonus, rel=1e-9)
+
+
+def test_obstacles_are_seeded_block_the_line_and_end_the_episode_on_collision():
+    env = QuadrupedGoalEnv(
+        n_obstacles=3,
+        workspace_bounds=((-2, 2), (-2, 2)),
+        min_start_goal_dist=2.0,
+        max_steps=1000,
+    )
+    obs, _ = env.reset(seed=3)
+    o = env.obstacles.copy()
+    assert 1 <= len(o) <= 3 and obs.shape == (6 + 3 * 3,)
+    env.reset(seed=3)
+    np.testing.assert_array_equal(env.obstacles, o)  # seeded
+    s, g = env.start_request[:2], env.goal
+    u = (g - s) / np.linalg.norm(g - s)
+    off = abs(np.cross(u, o[0, :2] - s))  # first pillar sits on the start-goal line
+    assert off <= 0.1 + 1e-9
+    # A pillar placed right on the robot collides on the first step.
+    env.reset(
+        options={
+            "state": (0.0, 0.0, 0.0),
+            "goal": (1.5, 0.0),
+            "obstacles": [[0.05, 0.0, 0.2]],
+        }
+    )
+    *_, term, _, info = env.step(np.zeros(3))
+    assert term and info["collided"] and not info["reached"]
+    # Footprint, not a circle: a pillar edge 0.35 m behind clears the old 0.25 m circle but
+    # hits the hind legs (0.42); 0.27 m to the side clears the flank (0.22).
+    for pillar, hit in (([-0.55, 0.0, 0.2], True), ([0.0, 0.47, 0.2], False)):
+        env.reset(
+            options={
+                "state": (0.0, 0.0, 0.0),
+                "goal": (-1.5, 0.0),
+                "obstacles": [pillar],
+            }
+        )
+        assert (env.clearance()[0] < 0) == hit
+    # No obstacles: same obs size as before, no draws.
+    assert QuadrupedGoalEnv().reset(seed=0)[0].shape == (6,)

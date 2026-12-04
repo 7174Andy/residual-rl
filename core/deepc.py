@@ -89,6 +89,9 @@ class DeePC:
         key_fn: Optional[Callable[[np.ndarray], float]] = None,
         solver: Optional[str] = "SCS",
         solver_opts: Optional[dict] = None,
+        n_halfplanes: int = 0,
+        lambda_obs: float = 1e5,
+        pos_index: tuple[int, int] = (0, 1),
     ):
         if T_ini < 1 or N < 1:
             raise ValueError(f"T_ini, N must be >= 1; got {T_ini}, {N}")
@@ -172,6 +175,11 @@ class DeePC:
                        else np.broadcast_to(np.asarray(du_max, dtype=np.float64),
                                             (m_u,)).copy())
         self.affine = bool(affine)
+        # Obstacle half-planes (off by default): every predicted position y_k[pos_index]
+        # must satisfy a_j . p_k >= b_j - s_kj, s >= 0 penalised by lambda_obs * sum(s).
+        # Set them per step with `set_halfplanes`; unused slots are a = 0, b = 0.
+        self.n_halfplanes, self.lambda_obs = int(n_halfplanes), float(lambda_obs)
+        self.pos_index = tuple(pos_index)
         self.heading_index = int(heading_index)
         self.key_fn = key_fn
         self.solver = solver
@@ -235,17 +243,31 @@ class DeePC:
         y_future = Yf @ g
         y_err = y_future - y_ref_param
 
-        objective = cp.Minimize(
+        cost = (
             cp.sum_squares(Q_sqrt_bar @ y_err)
             + cp.sum_squares(R_sqrt_bar @ u_future)
             + self.lambda_g * cp.norm(g, 1)
             + self.lambda_y * cp.sum_squares(sigma_y)
         )
-
         constraints: list[cp.Constraint] = [
             Up @ g == u_ini_param,
             Yp @ g + sigma_y == y_ini_param,
         ]
+        if self.n_halfplanes:
+            # An auxiliary position variable keeps it DPP: A_param @ (Yf_param @ g) is not.
+            sel = np.zeros((self.N * 2, self.N * self.p_y))
+            for k in range(self.N):
+                for c, i in enumerate(self.pos_index):
+                    sel[2 * k + c, k * self.p_y + i] = 1.0
+            pos = cp.Variable((self.N, 2))
+            slack = cp.Variable((self.N, self.n_halfplanes), nonneg=True)
+            self._hp_A = cp.Parameter((2, self.n_halfplanes), value=np.zeros((2, self.n_halfplanes)))
+            self._hp_b = cp.Parameter(self.n_halfplanes, value=np.zeros(self.n_halfplanes))
+            constraints += [cp.vec(pos.T, order="F") == sel @ y_future,  # row-major (x0, y0, x1, ...)
+                            pos @ self._hp_A >= np.ones((self.N, 1)) @ cp.reshape(self._hp_b, (1, self.n_halfplanes), order="F") - slack]
+            cost = cost + self.lambda_obs * cp.sum(slack)
+            self._hp_slack = slack
+        objective = cp.Minimize(cost)
         if self.u_bounds is not None:
             u_min, u_max = self.u_bounds
             u_min = np.asarray(u_min, dtype=np.float64).reshape(self.m_u)
@@ -293,6 +315,15 @@ class DeePC:
         self._problem = cp.Problem(objective, constraints)
 
     # ----- API ----------------------------------------------------------------
+
+    def set_halfplanes(self, A: np.ndarray, b: np.ndarray) -> None:
+        """Rows a_j (shape (k, 2)) and b_j (k,), k <= n_halfplanes; held until the next call."""
+        A, b = np.asarray(A, float).reshape(-1, 2), np.asarray(b, float).reshape(-1)
+        if len(A) > self.n_halfplanes:
+            raise ValueError(f"{len(A)} half-planes > n_halfplanes={self.n_halfplanes}")
+        At, bb = np.zeros((2, self.n_halfplanes)), np.zeros(self.n_halfplanes)
+        At[:, :len(A)], bb[:len(b)] = A.T, b
+        self._hp_A.value, self._hp_b.value = At, bb
 
     def reset(
         self,

@@ -1,6 +1,6 @@
 """Collect the DeePC libraries for QuadrupedGoal-v0.
 
-    .venv/bin/python scripts/collect_quadruped_data.py [--T 1500 --n-anchors 4 --hold-s 0.5 --seed 0 --out data/quadruped_libraries_v0.npz]
+    .venv/bin/python scripts/collect_quadruped_data.py [--T 1500 --n-anchors 4 --hold-s 0.5 --seed 0 --out data/quadruped_libraries_force_v0.npz]
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ def main():
     p.add_argument("--n-anchors", type=int, default=4)
     p.add_argument("--hold-s", type=float, default=HOLD_S)
     p.add_argument("--seed", type=int, default=0)
-    p.add_argument("--out", default="data/quadruped_libraries_v0.npz")
+    p.add_argument("--out", default="data/quadruped_libraries_force_v0.npz")
     a = p.parse_args()
     d = collect_libraries(a.T, a.n_anchors, a.seed, hold_s=a.hold_s)
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)

@@ -2,29 +2,28 @@
 
 `y_t` is read before `u_t` is applied (same convention as the unicycle's
 `two_wheel_robot/controllers/data_collection.py`, whose PAPER_T and anchor headings
-are copied here). Excitation mirrors `quadruped.checks.run_random`: a uniform command
-held `HOLD_S` seconds plus per-step Gaussian noise, clipped to `SAMPLE_BOUNDS`.
-Commands that change every step make the gait fall. A fallen attempt is discarded
-and retried with the next seed. Yaw is unwrapped; `n_wraps` counts the raw jumps.
+are copied here). Excitation mirrors `quadruped.force_walker.run_random`: a uniform
+command held `HOLD_S` seconds plus per-step Gaussian noise, clipped to `SAMPLE_BOUNDS`.
+The env runs the force walker. A fallen attempt is discarded and retried with the
+next seed (none fell). Yaw is unwrapped; `n_wraps` counts the raw jumps.
 
 Collected with (output below is from this command):
 
     .venv/bin/python scripts/collect_quadruped_data.py
 
-    lib 0: anchor=+0.785 seed=0 retries=0 n_wraps=0 yaw=[-0.28, +1.16]
+    lib 0: anchor=+0.785 seed=0 retries=0 n_wraps=0 yaw=[-0.02, +1.17]
       u mean=[ 0.221 -0.    -0.013] std=[0.232 0.119 0.449]
-    lib 1: anchor=+2.356 seed=1 retries=0 n_wraps=0 yaw=[-1.37, +2.32]
+    lib 1: anchor=+2.356 seed=1 retries=0 n_wraps=0 yaw=[-0.42, +2.53]
       u mean=[ 0.156 -0.016 -0.059] std=[0.256 0.116 0.503]
-    lib 2: anchor=-2.356 seed=2 retries=0 n_wraps=0 yaw=[-3.03, -1.40]
+    lib 2: anchor=-2.356 seed=2 retries=0 n_wraps=0 yaw=[-2.63, -1.25]
       u mean=[ 0.19  -0.02  -0.001] std=[0.266 0.131 0.474]
-    lib 3: anchor=-0.785 seed=3 retries=0 n_wraps=0 yaw=[-0.91, +0.78]
+    lib 3: anchor=-0.785 seed=3 retries=0 n_wraps=0 yaw=[-1.27, +0.24]
       u mean=[ 0.144 -0.001 -0.011] std=[0.25  0.11  0.451]
-    wrote data/quadruped_libraries_v0.npz
+    wrote data/quadruped_libraries_force_v0.npz
 
 The excitation does not hold yaw near the anchor. Share of samples within pi/4 of
-their own anchor: lib 0 0.95, lib 1 0.16 (drifts toward 0; nothing above yaw 2.32),
-lib 2 0.98, lib 3 0.73. Re-measure: `.venv/bin/python scripts/quadruped_library_coverage.py`.
-Goal bearings in lib 1's region are where the canonical controller fails (journey 21).
+their own anchor: lib 0 1.00, lib 1 0.38, lib 2 0.95, lib 3 0.91. The relative-frame
+controllers (`frame="relative"`, `kind="paper"`) rotate heading out and merge all four.
 """
 from __future__ import annotations
 

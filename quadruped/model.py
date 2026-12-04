@@ -5,7 +5,7 @@ Robot model source
 Unitree Go1, MJCF from google-deepmind/mujoco_menagerie, `unitree_go1/scene.xml`
 (includes `go1.xml` and adds a plane geom named `floor`; nq = 19, nu = 12).
 
-    upstream : https://github.com/google-deepmind/mujoco_menagerie
+    upstream : https://github.com/google-deepmind/mujoco_m  enagerie
     license  : BSD-3-Clause, Copyright (c) 2016-2022 HangZhou YuShu TECHNOLOGY CO.,LTD.
                ("Unitree Robotics") (unitree_go1/LICENSE in that repo)
     revision : menagerie feadf76 (2026-03-18)
@@ -36,6 +36,24 @@ FALL_TILT = 0.8     # |roll| or |pitch| above this (rad) counts as fallen
 # brushes the floor (within MuJoCo's 1 mm contact margin) on ordinary steps with
 # the trunk upright; measured shin contacts sit 12-16 mm from the foot centre.
 FOOT_ZONE = 0.03
+# Collision footprint: a rectangle in the heading frame (x forward), relative to the trunk
+# centre, from (x, y, yaw) alone so mocap can run it. Covers the p99 extent of every robot
+# collision geom below the 0.3 m pillar top while walking (clone and 1M residual, 20 eval
+# scenarios, 2026-11-23): front 0.29, rear -0.42 (hind shins), half-width 0.24.
+FOOTPRINT = (-0.42, 0.30, 0.22)  # (rear x, front x, half-width), m
+
+
+def footprint_clearance(y, obstacles) -> np.ndarray:
+    """Distance from FOOTPRINT at pose `y` (..., 3) to the edge of each pillar
+    `obstacles` (..., K, 3) as (x, y, r); < 0 = overlap. NaN rows stay NaN."""
+    y, o = np.asarray(y, float), np.asarray(obstacles, float)
+    yaw = y[..., None, 2]
+    c, s = np.cos(yaw), np.sin(yaw)
+    dx, dy = o[..., 0] - y[..., None, 0], o[..., 1] - y[..., None, 1]
+    fx, fy = c * dx + s * dy, np.abs(-s * dx + c * dy)  # pillar centre in the heading frame
+    rear, front, half = FOOTPRINT
+    gap_x = np.maximum(np.maximum(rear - fx, fx - front), 0.0)
+    return np.hypot(gap_x, np.maximum(fy - half, 0.0)) - o[..., 2]
 
 
 def model_path() -> str:

@@ -10,12 +10,9 @@ import gymnasium as gym
 import numpy as np
 
 import quadruped  # noqa: F401  (registers QuadrupedGoal-v0)
+from quadruped.checks import pcontrol
 
 
-def pcontrol(obs, lo, hi):
-    d, sb, cb = obs[:3]
-    b = np.arctan2(sb, cb)
-    return np.clip([d * cb, d * sb, 2.0 * b], lo, hi).astype(np.float32)
 
 
 def run(policy: str, seeds: int) -> str:

@@ -27,14 +27,15 @@ from rl.stats import wilson_ci
 
 EVAL_LOOKS_PATH = "data/quadruped_deepc/eval_looks.csv"
 MAX_EVAL_LOOKS = 3
-FIELDS = ["id", "reached", "fell", "truncated", "qp_fail", "steps", "final_dist", "mean_solve_s"]
-_BOOLS = ("reached", "fell", "truncated", "qp_fail")
+FIELDS = ["id", "reached", "fell", "truncated", "qp_fail", "steps", "final_dist", "mean_solve_s", "collided"]
+_OLD_FIELDS = FIELDS[:-1]  # files written before obstacles; read with collided=False
+_BOOLS = ("reached", "fell", "truncated", "qp_fail", "collided")
 _W: dict = {}  # per-process worker state
 
 
 def _init(cfg: dict) -> None:
     _W["ctrl"], _W["info"] = build_canonical_quadruped_deepc(**cfg["model"])
-    _W["env"] = QuadrupedGoalEnv()
+    _W["env"] = QuadrupedGoalEnv(**cfg.get("env", {}))
     _W["scen"] = sc.load(cfg["scenarios"])
 
 
@@ -54,6 +55,7 @@ def summarize(rows: list[dict]) -> str:
         f"falls {sum(bool(r['fell']) for r in rows)} | "
         f"trunc {sum(bool(r['truncated']) for r in rows)} | "
         f"qp_fail {sum(bool(r['qp_fail']) for r in rows)} | "
+        f"collided {sum(bool(r.get('collided')) for r in rows)} | "
         f"mean steps-to-reach {steps} | mean solve {ms:.1f} ms"
     )
 
@@ -69,19 +71,20 @@ def _load(path: str) -> tuple[list[dict], int]:
     with open(path, newline="") as f:
         text = f.read()
     lines = text.splitlines(keepends=True)
-    rows, good = [], 0
+    rows, good, fields = [], 0, FIELDS
     for n, ln in enumerate(lines):
         if not ln.endswith("\n"):
             break
         if n == 0:
-            if next(csv.reader([ln])) != FIELDS:
+            fields = next(csv.reader([ln]))
+            if fields not in (FIELDS, _OLD_FIELDS):
                 break
         else:
             try:
                 v = next(csv.reader([ln]))
-                if len(v) != len(FIELDS):
+                if len(v) != len(fields):
                     break
-                r = dict(zip(FIELDS, v))
+                r = {"collided": "False", **dict(zip(fields, v))}
                 for b in _BOOLS:
                     if r[b] not in ("True", "False"):
                         raise ValueError(b)
@@ -101,7 +104,7 @@ def _read(path: str) -> list[dict]:
 
 def _run(todo, workers, cfg, w, f):
     def put(r):
-        w.writerow({k: r[k] for k in FIELDS})
+        w.writerow({k: r.get(k, False) for k in FIELDS})
         f.flush()
 
     if not todo:
@@ -132,8 +135,14 @@ def main(argv=None) -> None:
     a.add_argument("--lambda-y", type=float, default=3e6)
     a.add_argument("--affine", action="store_true")
     a.add_argument("--du-scale", type=float, default=25.0, help="0 = no rate limit")
-    a.add_argument("--kind", choices=["deepc", "select"], default="deepc")
+    a.add_argument("--kind", choices=["deepc", "select", "paper"], default="deepc",
+                   help="paper: Fawcett et al.'s fixed pseudo-inverse predictor (quadruped/deepc_setup.py::PaperDPC)")
     a.add_argument("--n-cols", type=int, default=300)
+    a.add_argument("--scs-eps", type=float, default=None, help="SCS eps_abs/eps_rel; default = solver's")
+    a.add_argument("--lambda-obs", type=float, default=1e5, help="obstacle slack penalty")
+    a.add_argument("--obs-margin", type=float, default=0.05, help="half-plane clearance beyond the safety circle (m)")
+    a.add_argument("--frame", choices=["world", "relative"], default="world",
+                   help="relative: outputs in the frame of the last past sample (quadruped/deepc_setup.py)")
     a.add_argument("--workers", type=int, default=10)
     a.add_argument("--out", required=True)
     a.add_argument("--prune", action="store_true")
@@ -150,8 +159,9 @@ def main(argv=None) -> None:
         if looks >= MAX_EVAL_LOOKS:
             sys.exit(f"eval set already looked at {looks} times; pass --force-eval-look")
 
-    env = QuadrupedGoalEnv()
-    sc.validate_against_env(env, sc.load(args.scenarios))
+    S = sc.load(args.scenarios)
+    env = QuadrupedGoalEnv(**sc.env_kwargs(S))
+    sc.validate_against_env(env, S)
 
     cfg = dict(
         scenarios=args.scenarios,
@@ -159,8 +169,14 @@ def main(argv=None) -> None:
             libraries_path=args.libraries, T_ini=args.T_ini, N=args.N,
             lambda_g=args.lambda_g, lambda_y=args.lambda_y, affine=args.affine,
             du_scale=args.du_scale or None, kind=args.kind, n_cols=args.n_cols,
+            **({"scs_eps": args.scs_eps} if args.scs_eps is not None else {}),
+            **({"n_obstacles": int(S["n_obstacles"]), "lambda_obs": args.lambda_obs}
+               if "obstacles" in S else {}),
+            **({"frame": args.frame} if args.frame != "world" else {}),
+            **({"obs_margin": args.obs_margin} if args.obs_margin != 0.05 else {}),
         ),
     )
+    cfg["env"] = dict(**sc.env_kwargs(S))
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     rows0, good = _load(args.out)
     if os.path.exists(args.out):
@@ -174,7 +190,7 @@ def main(argv=None) -> None:
     cfg_path = args.out + ".cfg.json"
     if not fresh and os.path.exists(cfg_path):
         with open(cfg_path) as f:
-            if json.load(f) != cfg:
+            if json.load(f) != json.loads(json.dumps(cfg)):
                 sys.exit(f"{args.out} was produced by a different config ({cfg_path}); use a new --out")
     elif not fresh:
         print(f"warning: {cfg_path} missing; cannot check {args.out} came from this config")
