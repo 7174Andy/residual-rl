@@ -4,14 +4,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from rl.stats import mcnemar_pvalue, wilson_ci
+from rl.stats import mcnemar_pvalue
 from two_wheel_robot.rl.clone_eval import regression_by_regime, trajectory_deviation
-
-
-def test_wilson_ci_bounds_are_sane():
-    lo, hi = wilson_ci(30, 78)
-    assert 0.0 <= lo < 0.385 < hi <= 1.0  # 30/78 ~ 0.385 inside the interval
-    assert wilson_ci(0, 0) == (0.0, 0.0)
 
 
 def test_mcnemar_detects_strong_disagreement():

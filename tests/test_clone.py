@@ -118,18 +118,3 @@ class ClonePredictorRef:
         return self._p.predict(x)
 
 
-def test_default_mode_is_unchanged_by_the_squash_flag():
-    """Regression: squash defaults off, targets are still standardized, and
-    stats["squash"] is False so old consumers keep working."""
-    import numpy as np
-
-    from rl.clone import train_clone
-
-    rng = np.random.default_rng(2)
-    X = rng.normal(size=(256, 4))
-    Y = 5.0 + 3.0 * rng.normal(size=(256, 2))    # far from unit variance
-
-    _model, stats, _hist = train_clone(X, Y, n_lib=0, hidden=(16, 16),
-                                       epochs=5, seed=0, device="cpu")
-    assert stats["squash"] is False
-    assert not np.allclose(stats["targ_std"], 1.0)

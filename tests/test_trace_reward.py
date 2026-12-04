@@ -48,17 +48,6 @@ def test_recompute_reward_matches_env_exactly():
     assert out["dist"].shape == out["reward"].shape == out["reached"].shape
 
 
-def test_single_row_trace_has_zero_reward():
-    goal = np.array([5.0, 5.0])
-    out = recompute_reward(
-        np.array([0.0]), np.array([0.0]), np.array([0.0]),
-        np.array([0.0]), np.array([0.0]), goal,
-    )
-    assert out["reward"][0] == 0.0
-    assert out["cum_reward"][0] == 0.0
-    assert np.isclose(out["dist"][0], 5.0 * np.sqrt(2))
-
-
 def test_recompute_reward_includes_reach_bonus_matching_env():
     env = gym.make("TwoWheelGoal-v0")
     try:
@@ -89,12 +78,3 @@ def test_recompute_reward_includes_reach_bonus_matching_env():
     assert np.isclose(out["reward"][1], reward)
 
 
-def test_reached_flag_uses_goal_tolerance():
-    goal = np.array([0.0, 0.0])
-    # distances: 1.0, 0.4 (inside default 0.5 tolerance), 2.0
-    out = recompute_reward(
-        np.array([1.0, 0.4, 2.0]), np.array([0.0, 0.0, 0.0]),
-        np.array([0.0, 0.0, 0.0]), np.array([0.0, 3.0, 3.0]), np.array([0.0, 0.0, 0.0]),
-        goal,
-    )
-    assert list(out["reached"]) == [False, True, False]

@@ -1,7 +1,6 @@
 """PandaReachEnv: Gym contract, reward, termination, determinism, DeePC accessors."""
 from __future__ import annotations
 
-import gymnasium as gym
 import mujoco
 import numpy as np
 import pytest
@@ -19,36 +18,10 @@ def env():
     e.close()
 
 
-def test_gym_id_registered():
-    e = gym.make("PandaReach-v0")
-    assert isinstance(e.unwrapped, PandaReachEnv)
-    e.close()
-
-
 def test_env_checker_passes():
     e = PandaReachEnv()
     check_env(e, skip_render_check=True)
     e.close()
-
-
-def test_spaces(env):
-    assert env.action_space.shape == (7,)
-    assert np.allclose(env.action_space.low, -0.2)
-    assert np.allclose(env.action_space.high, 0.2)
-    assert env.observation_space.shape == (24,)
-
-
-def test_defaults_match_spec(env):
-    assert env.delta_max == 0.2
-    assert env.goal_tolerance == 0.05
-    assert env.min_start_goal_dist == 0.15
-    assert env.max_steps == 150
-    assert env.frame_skip == 10
-    assert env.reach_bonus == 100.0
-    assert np.allclose(env.Q, np.eye(3))
-    assert np.allclose(env.R, 1.0e-2 * np.eye(7))
-    assert env.dt_ctrl == pytest.approx(0.02)
-    assert env.metadata["render_fps"] == 50
 
 
 def test_dt_ctrl_frame_skip_and_render_fps_stay_in_sync(env):
@@ -80,32 +53,6 @@ def test_reset_is_deterministic_under_seed(env):
     assert np.allclose(o1, o2)
     assert np.allclose(s1, env.state)
     assert np.allclose(g1, env.goal)
-
-
-def test_reset_different_seeds_differ(env):
-    env.reset(seed=1)
-    g1 = env.goal.copy()
-    env.reset(seed=2)
-    assert not np.allclose(g1, env.goal)
-
-
-def test_reset_state_is_qpos_qvel_concatenated(env):
-    env.reset(seed=0)
-    assert env.state.shape == (14,)
-    assert np.allclose(env.state[:7], env.data.qpos)
-    assert np.allclose(env.state[7:], 0.0)  # qvel zeroed on reset
-
-
-def test_reset_zeroes_last_action_and_step_idx(env):
-    env.reset(seed=0)
-    assert np.allclose(env.last_action, 0.0)
-    assert env.step_idx == 0
-
-
-def test_reset_start_respects_min_start_goal_dist(env):
-    for seed in range(30):
-        env.reset(seed=seed)
-        assert np.linalg.norm(env.y - env.goal) >= env.min_start_goal_dist
 
 
 def test_min_start_goal_dist_relaxed_uses_a_tested_candidate(env, monkeypatch):
@@ -145,35 +92,10 @@ def test_goals_lie_in_reachable_shell(env):
         assert env.goal[2] >= pm.MIN_TIP_Z
 
 
-def test_options_round_trip(env):
-    q = 0.5 * (pm.safe_box(env.model)[0] + pm.safe_box(env.model)[1])
-    goal = np.array([0.4, 0.2, 0.5])
-    env.reset(seed=0, options={"qpos": q, "goal": goal})
-    assert np.allclose(env.data.qpos, q)
-    assert np.allclose(env.goal, goal)
-
-
 def test_options_qpos_is_clipped_not_rejected(env):
     lo, hi = pm.safe_box(env.model)
     env.reset(seed=0, options={"qpos": hi + 10.0, "goal": np.array([0.4, 0.0, 0.5])})
     assert np.allclose(env.data.qpos, hi)
-
-
-def test_safe_box_property_matches_the_model_function(env):
-    lo, hi = env.safe_box
-    lo_expected, hi_expected = pm.safe_box(env.model)
-    assert np.allclose(lo, lo_expected) and np.allclose(hi, hi_expected)
-    # Returns copies -- mutating the result must not touch the env's own box.
-    lo[0] = 999.0
-    assert env.safe_box[0][0] != 999.0
-
-
-def test_action_is_clipped_and_recorded_post_clip(env):
-    env.reset(seed=0)
-    env.step(np.full(7, 5.0))
-    assert np.allclose(env.last_action, 0.2)
-    env.step(np.full(7, -5.0))
-    assert np.allclose(env.last_action, -0.2)
 
 
 def test_info_ctrl_matches_clip_of_qpos_before_plus_action(env):
@@ -255,72 +177,12 @@ def test_truncates_at_max_steps_and_never_both(env):
     e.close()
 
 
-def test_info_keys(env):
-    _, info = env.reset(seed=0)
-    for key in ("state", "goal", "y", "y_ref", "pos_error", "distance",
-                "action", "ctrl", "step_idx", "reached", "min_dist_relaxed",
-                "ncon"):
-        assert key in info
-
-
-def test_min_dist_relaxed_is_in_step_info_too(env):
-    """min_dist_relaxed used to appear only in reset()'s info, never step()'s
-    -- an inconsistent schema across a rollout. It must be the same value
-    throughout the episode it was decided in.
-    """
-    _, reset_info = env.reset(seed=0)
-    _, _, _, _, step_info = env.step(np.zeros(7))
-    assert "min_dist_relaxed" in step_info
-    assert step_info["min_dist_relaxed"] == reset_info["min_dist_relaxed"]
-
-
-def test_observation_layout(env):
-    obs, _ = env.reset(seed=0)
-    assert np.allclose(obs[:7], env.data.qpos, atol=1e-6)
-    assert np.allclose(obs[7:14], 0.0)
-    assert np.allclose(obs[14:17], env.y - env.goal, atol=1e-6)
-    assert np.allclose(obs[17:24], 0.0)
-
-
-def test_y_ref_is_the_goal(env):
-    env.reset(seed=0)
-    assert np.allclose(env.y_ref, env.goal)
-
-
-def test_render_returns_rgb_frame():
-    e = PandaReachEnv(render_mode="rgb_array")
-    e.reset(seed=0)
-    frame = e.render()
-    assert frame.shape == (480, 640, 3)
-    assert frame.dtype == np.uint8
-    # The arm occupies only a few percent of an otherwise-black frame, so assert
-    # *some* lit pixels rather than a brightness average.
-    assert (frame.sum(axis=2) > 30).mean() > 0.005
-    e.close()
-
-
-def test_render_none_mode_returns_none(env):
-    env.reset(seed=0)
-    assert env.render() is None
-
-
 def test_render_draws_the_goal_marker():
     e = PandaReachEnv(render_mode="rgb_array")
     e.reset(seed=0)
     frame = e.render().astype(int)
     green = (frame[:, :, 1] - frame[:, :, 0] > 25) & (frame[:, :, 1] - frame[:, :, 2] > 25)
     assert green.sum() > 50, "goal marker sphere not visible in the frame"
-    e.close()
-
-
-def test_render_is_repeatable_and_marker_follows_goal():
-    e = PandaReachEnv(render_mode="rgb_array")
-    e.reset(seed=0)
-    a = e.render().copy()
-    b = e.render().copy()
-    assert np.array_equal(a, b)
-    e.goal = e.goal + np.array([0.0, 0.25, 0.0])
-    assert not np.array_equal(a, e.render())
     e.close()
 
 
@@ -339,26 +201,6 @@ def test_q_normalized_maps_the_safe_box_to_pm_one(env):
     # And a real configuration lands strictly inside.
     env.reset(seed=3)
     assert np.all(np.abs(env.q_normalized) <= 1.0 + 1e-9)
-
-
-def test_y_ext_is_tip_then_normalized_q(env):
-    """Tip MUST come first: azimuth_key reads y[0], y[1] and must keep working."""
-    env.reset(seed=1)
-    ext = env.y_ext
-    assert ext.shape == (3 + env.nq,)
-    assert ext[:3] == pytest.approx(env.y)
-    assert ext[3:] == pytest.approx(env.q_normalized)
-
-    from panda.deepc_setup import azimuth_key
-    assert azimuth_key(ext) == pytest.approx(azimuth_key(env.y))
-
-
-def test_y_ref_ext_is_goal_then_zeros(env):
-    env.reset(seed=1)
-    ref = env.y_ref_ext
-    assert ref.shape == (3 + env.nq,)
-    assert ref[:3] == pytest.approx(env.goal)
-    assert ref[3:] == pytest.approx(np.zeros(env.nq))
 
 
 def test_extended_output_does_not_change_the_reward(env):

@@ -25,7 +25,7 @@ def rescale_action_symmetric(env: gym.Env) -> gym.Env:
     return RescaleAction(env, min_action=np.float32(-1.0), max_action=np.float32(1.0))
 
 
-def vanilla_rl_env(action_bounds, render_mode: str | None = None, perturb=None) -> gym.Env:
+def vanilla_rl_env(action_bounds, render_mode: str | None = None) -> gym.Env:
     """Raw `TwoWheelGoal-v0`, normalized for from-scratch RL. No controller involved.
 
     The agent learns the whole policy against the env's own DeePC-form reward, and
@@ -39,12 +39,6 @@ def vanilla_rl_env(action_bounds, render_mode: str | None = None, perturb=None) 
     The 5-D body observation *is* min-max normalized to `[-1, 1]` — obs bounds are
     not a physical contract the way action bounds are, and this matches what the
     residual policy network sees (minus its `u_base` block).
-
-    `perturb` (optional): callable wrapping the raw env, for robustness benchmarking
-    (see `env/perturbations.py`). Applied *inside* the obs normalization so the
-    observation space is unchanged and the policy needs no retraining to be evaluated.
     """
     env = gym.make("TwoWheelGoal-v0", action_bounds=action_bounds, render_mode=render_mode)
-    if perturb is not None:
-        env = perturb(env)
     return RescaleObservation(env, min_obs=np.float32(-1.0), max_obs=np.float32(1.0))

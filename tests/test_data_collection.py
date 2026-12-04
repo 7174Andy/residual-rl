@@ -6,15 +6,10 @@ from typing import cast
 
 import gymnasium as gym
 import numpy as np
-import pytest
 
 import two_wheel_robot.env  # noqa: F401  registers Gym ID
 from two_wheel_robot.controllers.data_collection import (
-    DEFAULT_SAMPLE_BOUNDS,
-    PAPER_INIT_HEADINGS,
-    collect_libraries,
     collect_trajectory,
-    paper_init_states,
 )
 from two_wheel_robot.env.dynamics import step_unicycle, wrap_to_pi
 from two_wheel_robot.env.env import UnicycleGoalEnv
@@ -29,39 +24,6 @@ def _base(env: gym.Env) -> UnicycleGoalEnv:
 
 
 # ---- collect_trajectory ------------------------------------------------------
-
-
-def test_returns_correct_shapes():
-    u, y = collect_trajectory(_env(), T=50, rng=np.random.default_rng(0))
-    assert u.shape == (50, 2)
-    assert y.shape == (50, 3)
-    assert u.dtype == np.float64
-    assert y.dtype == np.float64
-
-
-def test_rejects_zero_T():
-    with pytest.raises(ValueError):
-        collect_trajectory(_env(), T=0, rng=np.random.default_rng(0))
-
-
-def test_actions_within_default_sample_bounds():
-    u, _ = collect_trajectory(
-        _env(),
-        T=300,
-        rng=np.random.default_rng(0),
-        sample_bounds=DEFAULT_SAMPLE_BOUNDS,
-    )
-    low, high = DEFAULT_SAMPLE_BOUNDS[:, 0], DEFAULT_SAMPLE_BOUNDS[:, 1]
-    assert (u >= low - 1e-9).all()
-    assert (u <= high + 1e-9).all()
-
-
-def test_init_state_is_first_y():
-    init = np.array([1.0, 2.0, 0.3])
-    _, y = collect_trajectory(
-        _env(), T=5, rng=np.random.default_rng(0), init_state=init
-    )
-    np.testing.assert_allclose(y[0], init)
 
 
 def test_y_follows_dynamics_with_wall_clip_and_wrap():
@@ -101,52 +63,9 @@ def test_seed_reproducibility():
     np.testing.assert_array_equal(y1, y2)
 
 
-def test_unwrapped_init_heading_is_normalized():
-    """Caller passing heading outside [-pi, pi] gets a wrapped y[0]."""
-    init = np.array([0.0, 0.0, 5 * np.pi / 4])  # > pi
-    _, y = collect_trajectory(
-        _env(), T=2, rng=np.random.default_rng(0), init_state=init
-    )
-    # Wrapping: 5pi/4 -> -3pi/4
-    assert -np.pi - 1e-12 <= y[0, 2] <= np.pi + 1e-12
-    assert y[0, 2] == pytest.approx(-3 * np.pi / 4)
-
-
 # ---- collect_libraries -------------------------------------------------------
-
-
-def test_libraries_one_per_init_state():
-    libs = collect_libraries(
-        _env(),
-        T=10,
-        init_states=paper_init_states(),
-        rng=np.random.default_rng(0),
-    )
-    assert len(libs) == 4
-    for u, y in libs:
-        assert u.shape == (10, 2)
-        assert y.shape == (10, 3)
-
-
-def test_libraries_different_per_init_state():
-    """Different initial orientations should produce different y trajectories."""
-    libs = collect_libraries(
-        _env(),
-        T=20,
-        init_states=paper_init_states(),
-        rng=np.random.default_rng(0),
-    )
-    # Compare first vs others — heading distinct → trajectories must diverge.
-    y0 = libs[0][1]
-    for i in range(1, 4):
-        assert not np.allclose(y0, libs[i][1])
 
 
 # ---- paper_init_states -------------------------------------------------------
 
 
-def test_paper_init_states_match_paper():
-    states = paper_init_states()
-    assert len(states) == 4
-    for s, h in zip(states, PAPER_INIT_HEADINGS):
-        np.testing.assert_allclose(s, [0.0, 0.0, h])

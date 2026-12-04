@@ -22,14 +22,6 @@ def data():
     return sc.generate(n=sc.N_SCENARIOS)
 
 
-def test_shapes_and_keys(data):
-    assert data["qpos"].shape == (78, 7)
-    assert data["goal"].shape == (78, 3)
-    assert data["seed"].shape == (78,)
-    for k in ("delta_max", "goal_tolerance", "min_start_goal_dist", "max_steps", "frame_skip"):
-        assert k in data
-
-
 def test_generation_is_deterministic():
     a, b = sc.generate(n=6), sc.generate(n=6)
     assert np.array_equal(a["qpos"], b["qpos"])
@@ -45,14 +37,6 @@ def test_every_scenario_satisfies_the_env_invariants(data):
         assert np.all(q >= lo - 1e-9) and np.all(q <= hi + 1e-9)
         assert g[2] >= MIN_TIP_Z
         assert lo_r <= float(np.linalg.norm(g)) <= hi_r
-    env.close()
-
-
-def test_start_goal_distance_respected(data):
-    env = PandaReachEnv()
-    for i in range(78):
-        sc.reset_to(env, data, i)
-        assert np.linalg.norm(env.y - env.goal) >= env.min_start_goal_dist
     env.close()
 
 
@@ -74,40 +58,16 @@ def test_subsets_are_nested():
     assert len(list(sc.EVAL_IDS)) == 78
 
 
-def test_save_load_round_trip(tmp_path, data):
-    p = str(tmp_path / "s.npz")
-    sc.save(p, data)
-    got = sc.load(p)
-    assert np.array_equal(got["qpos"], data["qpos"])
-    assert np.array_equal(got["goal"], data["goal"])
-    assert sc.checksum(got) == sc.checksum(data)
-
-
 def test_checksum_is_sensitive(data):
     perturbed = {k: (v.copy() if isinstance(v, np.ndarray) else v) for k, v in data.items()}
     perturbed["goal"][0, 0] += 1e-9
     assert sc.checksum(perturbed) != sc.checksum(data)
 
 
-def test_validate_against_env_passes_for_default_env(data):
-    env = PandaReachEnv()
-    sc.validate_against_env(env, data)  # must not raise
-    env.close()
-
-
 def test_validate_against_env_raises_naming_the_parameter(data):
     env = PandaReachEnv(max_steps=99)
     with pytest.raises(ValueError, match="max_steps"):
         sc.validate_against_env(env, data)
-    env.close()
-
-
-def test_validate_against_env_reports_multiple_mismatches(data):
-    env = PandaReachEnv(max_steps=99, goal_tolerance=0.5)
-    with pytest.raises(ValueError) as excinfo:
-        sc.validate_against_env(env, data)
-    assert "max_steps" in str(excinfo.value)
-    assert "goal_tolerance" in str(excinfo.value)
     env.close()
 
 

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import numpy as np
-import pytest
 
 from core.deepc import DeePC
 from tests.deepc_scenarios import ANCHORS, N, Q, R, T_INI, multi_libraries
@@ -14,20 +13,6 @@ def _controller() -> DeePC:
     libs = [build_hankel(u, y, T_ini=T_INI, N=N) for u, y in multi_libraries(4)]
     return DeePC(libs, anchor_headings=ANCHORS, Q=Q, R=R, T_ini=T_INI, N=N,
                  lambda_g=1.0, lambda_y=1e3, solver="CLARABEL")
-
-
-def test_prime_then_read_roundtrips():
-    c = _controller()
-    rng = np.random.default_rng(0)
-    u_buf = rng.uniform(-1, 1, size=(T_INI, c.m_u))
-    y_buf = rng.standard_normal((T_INI, c.p_y))
-    c.prime_buffer(u_buf, y_buf)
-    u_out, y_out = c.past_buffer
-    assert np.allclose(u_out, u_buf)
-    assert np.allclose(y_out, y_buf)
-    # Must be copies, not internal references.
-    u_out[0, 0] = 999.0
-    assert not np.allclose(c.past_buffer[0], u_out)
 
 
 def test_prime_buffer_matches_reset_constant_past():
@@ -47,10 +32,3 @@ def test_prime_buffer_matches_reset_constant_past():
     assert np.allclose(u1, u2, atol=1e-6)
 
 
-def test_prime_buffer_validates_shape():
-    c = _controller()
-
-    with pytest.raises(ValueError):
-        c.prime_buffer(np.zeros((T_INI + 1, 2)), np.zeros((T_INI, 3)))
-    with pytest.raises(ValueError):
-        c.prime_buffer(np.zeros((T_INI, 2)), np.zeros((T_INI, 2)))

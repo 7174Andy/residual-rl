@@ -21,7 +21,7 @@ predicts from, so a failed gate ends the investigation before the expensive part
 
 ## Open-loop: is the data informative?
 
-All three come from `scripts/verify_libraries.py::probe` (Panda) and its Reacher
+All three came from `verify_libraries.py::probe` (Panda; removed with the anchor pipeline, see journey 11) and its Reacher
 and Select-DPC twins, scored on a held-out trajectory the library never saw.
 
 ### `skill` — the one that carries the coverage argument
@@ -151,7 +151,7 @@ convention as an artefact — a column is a 17-sample window that itself travers
 ### `r_K` — what coverage costs
 
 Worst-case distance from a task configuration to its nearest anchor, given `K`
-anchors (`scripts/anchor_coverage.py`, farthest-point).
+anchors (farthest-point; the `anchor_coverage.py` script was removed with the anchor pipeline).
 
 **How it counts.** `r_K` decays as a clean power law with **no elbow**, so the
 anchor count needed to reach a target radius is an extrapolation rather than a

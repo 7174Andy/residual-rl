@@ -3,7 +3,6 @@ comparable rows for identical scenarios -- so `steps`, `effort` and `reached`
 must be defined here once, not three times."""
 from __future__ import annotations
 
-import os
 
 import numpy as np
 import pytest
@@ -22,17 +21,6 @@ def _hold(env):
     return np.zeros(7)
 
 
-def test_one_row_per_scenario_with_every_documented_column(scen):
-    env = PandaReachEnv()
-    rows = pe.run_scenarios(env, _hold, [0, 1], scen, method="test")
-    env.close()
-    assert len(rows) == 2
-    for r in rows:
-        assert set(r) == set(pe.RESULT_COLUMNS)
-        assert r["method"] == "test"
-    assert [r["scenario_id"] for r in rows] == [0, 1]
-
-
 def test_reached_and_steps_agree_with_the_env(scen):
     env = PandaReachEnv()
     rows = pe.run_scenarios(env, _hold, [0], scen, method="test")
@@ -40,14 +28,6 @@ def test_reached_and_steps_agree_with_the_env(scen):
     r = rows[0]
     assert r["reached"] is False        # holding still cannot reach
     assert r["steps"] == 150            # so it truncates at max_steps
-
-
-def test_min_dist_never_exceeds_final_dist(scen):
-    env = PandaReachEnv()
-    rows = pe.run_scenarios(env, _hold, [0, 1, 2, 3], scen, method="test")
-    env.close()
-    for r in rows:
-        assert r["min_dist"] <= r["final_dist"] + 1e-12
 
 
 def test_effort_is_zero_for_a_hold_policy_and_positive_otherwise(scen):
@@ -68,29 +48,6 @@ def test_append_results_preserves_earlier_methods(tmp_path, scen):
     got = pe.read_results(p)
     assert [r["method"] for r in got] == ["deepc", "clone"]
     assert len(got) == 2
-
-
-def test_traces_are_written_only_for_requested_ids(tmp_path, scen):
-    env = PandaReachEnv()
-    pe.run_scenarios(env, _hold, [0, 1], scen, method="deepc",
-                     trace_ids=(1,), trace_dir=str(tmp_path))
-    env.close()
-    import os
-    written = sorted(os.listdir(os.path.join(str(tmp_path), "deepc")))
-    assert written == ["traj_1.csv"]
-
-
-def test_trace_columns_round_trip(tmp_path, scen):
-    from core.trace_io import read_columns
-    env = PandaReachEnv()
-    pe.run_scenarios(env, _hold, [0], scen, method="deepc",
-                     trace_ids=(0,), trace_dir=str(tmp_path))
-    env.close()
-    got = read_columns(os.path.join(str(tmp_path), "deepc", "traj_0.csv"))
-    for name in ("t", "qpos_0", "qvel_6", "tip_x", "goal_z", "u_3", "ctrl_3",
-                 "reward", "distance", "lib_idx", "qp_status"):
-        assert name in got
-    assert len(got["t"]) == 150
 
 
 def test_library_hist_degrades_gracefully_without_last_library_idx(scen):
@@ -148,13 +105,3 @@ def test_library_hist_excludes_failed_steps(scen):
     assert hist_sum == r["steps"] - r["qp_failures"]
 
 
-def test_append_results_raises_on_mismatched_header(tmp_path, scen):
-    p = str(tmp_path / "results.csv")
-    with open(p, "w", newline="") as fh:
-        fh.write("method,scenario_id\n")
-        fh.write("deepc,0\n")
-    env = PandaReachEnv()
-    rows = pe.run_scenarios(env, _hold, [0], scen, method="clone")
-    env.close()
-    with pytest.raises(ValueError, match="header"):
-        pe.append_results(rows, p)

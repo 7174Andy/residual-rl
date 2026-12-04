@@ -32,7 +32,6 @@ import time
 import mujoco
 import numpy as np
 
-from panda.anchors import assign
 from panda.model import (
     MIN_TIP_Z, frame_skip, load_model, safe_box, sample_config, tip_id,
 )
@@ -56,7 +55,7 @@ def gate(model, data, anchors, bank, libs, rng, args):
         y = outputs(rec["q"], rec["tip"])
         u_ini, y_ini = rec["u"][:T_ini], y[:T_ini]
         u_f, yt = rec["u"][T_ini:T_ini + N], y[T_ini:T_ini + N]
-        i = assign(q0, anchors, None)
+        i = int(np.argmin(((anchors - q0) ** 2).sum(1)))  # nearest library start
         out["dist"].append(float(np.linalg.norm(q0 - anchors[i])))
 
         yh_f = predict(libs[i], u_ini, y_ini, u_f, args.lambda_g, N, p_y)

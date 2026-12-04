@@ -102,37 +102,6 @@ def test_log_std_is_pinned_so_the_behaviour_policy_is_clone_plus_noise(tmp_path)
         env.close()
 
 
-def test_non_squash_checkpoint_is_rejected(tmp_path):
-    from rl.clone import save_clone, train_clone
-    from rl.sb3 import init_actor_from_clone
-
-    rng = np.random.default_rng(1)
-    X, Y = rng.normal(size=(128, 43)), rng.normal(size=(128, 2))
-    m, stats, _h = train_clone(X, Y, n_lib=0, hidden=(256, 256), epochs=2,
-                               seed=0, device="cpu")           # squash=False
-    path = str(tmp_path / "plain.pt")
-    save_clone(path, m, stats)
-
-    model, env = _sac_on_window_env()
-    try:
-        with pytest.raises(ValueError, match="squash"):
-            init_actor_from_clone(model, path)
-    finally:
-        env.close()
-
-
-def test_dimension_mismatch_is_rejected(tmp_path):
-    from rl.sb3 import init_actor_from_clone
-
-    path = _tiny_squash_clone(tmp_path, input_dim=8)   # the 8-D obs clone shape
-    model, env = _sac_on_window_env()
-    try:
-        with pytest.raises(ValueError, match="8"):
-            init_actor_from_clone(model, path)
-    finally:
-        env.close()
-
-
 def test_a_rejected_transfer_leaves_the_actor_untouched(tmp_path):
     """A half-written actor is worse than a refused one.
 

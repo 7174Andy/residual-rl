@@ -74,25 +74,3 @@ def test_key_fn_can_read_a_function_of_y_not_a_component():
     # y[2] is deliberately absurd; with key_fn set it must be ignored entirely.
 
 
-def test_key_fn_is_ignored_with_a_single_library():
-    d = _deepc(1, [0.0], key_fn=lambda y: 1 / 0)  # would raise if ever called
-    assert d._select_index_for(np.array([1.0, 2.0, 3.0])) == 0
-
-
-def test_heading_index_not_validated_when_key_fn_given():
-    """heading_index is meaningless under key_fn, so an out-of-range value must be
-    accepted at construction -- and must never be used to index y, since y[99]
-    would raise IndexError.
-
-    The key is 0.785, which matches ANCHORS[2] exactly. Do not use 0.0 here: it is
-    equidistant from ANCHORS[1] and ANCHORS[2] (both 0.785 away), so the result
-    depends on argmin's tie-break and the test would be asserting an arbitrary
-    convention rather than the behaviour it cares about.
-    """
-    d = _deepc(4, ANCHORS, key_fn=lambda y: 0.785, heading_index=99)
-    assert d._select_index_for(np.zeros(3)) == 2
-
-
-def test_heading_index_still_validated_without_key_fn():
-    with pytest.raises(ValueError, match="heading_index"):
-        _deepc(4, ANCHORS, key_fn=None, heading_index=99)

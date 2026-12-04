@@ -295,7 +295,7 @@ The redundancy still matters for what comes next: seven inputs mapping to a 3-D 
 
 ## 10. The linear region, and what it means for anchors
 
-A DeePC library asserts the map `u → y` is LTI over the prediction horizon, so the library is valid wherever that holds. `scripts/measure_linear_region.py` measures it directly: fit `Y = U @ G + free` at an anchor over N=12, then apply the *same* input sequences at an offset configuration and check whether the anchor's `G` still predicts, given the test point's own free response (which `y_ini` supplies to DeePC, so handing it over is fair). Threshold is 25 mm — half the 0.05 m `goal_tolerance`.
+A DeePC library asserts the map `u → y` is LTI over the prediction horizon, so the library is valid wherever that holds. `measure_linear_region.py` (removed with the anchor pipeline, journey 11) measured it directly: fit `Y = U @ G + free` at an anchor over N=12, then apply the *same* input sequences at an offset configuration and check whether the anchor's `G` still predicts, given the test point's own free response (which `y_ini` supplies to DeePC, so handing it over is fair). Threshold is 25 mm — half the 0.05 m `goal_tolerance`.
 
 **Azimuth is a symmetry, not a nonlinearity.** Joint 1's axis is vertical and gravity is along the same axis, so rotating `q1` rotates the whole arm about z and leaves the joint-space dynamics untouched. Measured, driving `q1 = −1.8` and `q1 = 0.6` with identical delta sequences and de-rotating by `Rz(Δq1)`:
 
@@ -303,7 +303,7 @@ A DeePC library asserts the map `u → y` is LTI over the prediction horizon, so
 [0] q1 equivariance: max |Rz(dq)*tip(q1=-1.8) - tip(q1=0.6)| = 6.661e-16 m
 ```
 
-Machine precision — this is an exact geometric invariant, not an approximation, and the script asserts it. The consequence for `panda/deepc_setup.py` is direct: the four azimuth-keyed libraries differ **only by a known rotation**. Keying on azimuth compensates for `Rz` that could be applied analytically to one library; it buys no model fidelity. This is the "rotating q1 rotates the Jacobian but leaves its singular values alone" remark in that module's docstring, confirmed numerically.
+Machine precision — this is an exact geometric invariant, not an approximation, and the script asserted it. The consequence for `panda/deepc_setup.py` is direct: the four azimuth-keyed libraries differ **only by a known rotation**. Keying on azimuth compensates for `Rz` that could be applied analytically to one library; it buys no model fidelity. This is the "rotating q1 rotates the Jacobian but leaves its singular values alone" remark in that module's docstring, confirmed numerically.
 
 **What actually bounds the linear region is horizon excursion, not anchor distance.** The linearization error at the anchor *itself* — before moving anywhere — as a function of probe amplitude (`n_samples=600`, so this is genuine nonlinearity, not fit variance; the residual *rises* toward ~19 mm as samples grow at `probe=0.1`):
 

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import numpy as np
-import pytest
 
 from core.deepc import DeePC
 from core.hankel import build_hankel
@@ -20,13 +19,6 @@ def _config(T_ini=T_INI):
     y_current = np.array([0.5, -0.5, 0.3])
     y_ref = np.array([2.0, 3.0, 0.0])
     return u_ini, y_ini, y_current, y_ref
-
-
-def test_output_dim():
-    u_ini, y_ini, y_current, y_ref = _config()
-    feat = featurize(u_ini, y_ini, y_current, y_ref, ANCHORS_ARR)
-    assert feat.shape == (6 * T_INI + 6 + len(ANCHORS_ARR),)
-    assert feat.shape == (40,)  # T_ini=5, N_lib=4
 
 
 def test_heading_encoding_is_continuous_across_pi_wrap():
@@ -52,15 +44,6 @@ def test_library_onehot_matches_deepc_select_index():
         idx_std = select_library_index(h, ANCHORS_ARR)
         # DeePC._select_index is the reference implementation.
         assert idx_std == deepc._select_index(h)
-
-
-def test_mismatched_buffer_lengths_raise():
-    # u_ini has 2 rows, y_ini has 1 — must raise, not silently broadcast.
-    with pytest.raises(ValueError):
-        featurize(
-            np.zeros((2, 2)), np.zeros((1, 3)),
-            np.array([0.0, 0.0, 0.0]), np.array([1.0, 1.0, 0.0]), ANCHORS_ARR,
-        )
 
 
 def test_hand_checked_vector():

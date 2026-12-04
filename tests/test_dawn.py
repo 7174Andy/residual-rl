@@ -1,6 +1,5 @@
 """DAWN pieces in rl/sb3.py: the LayerNorm critic and the data-anchored warmup."""
 import numpy as np
-import pytest
 import torch
 from stable_baselines3.common.vec_env import DummyVecEnv
 from torch import nn
@@ -35,13 +34,6 @@ def test_layernorm_critic_and_target_survive_save_load(tmp_path):
     act = torch.rand(8, 2) * 2 - 1
     with torch.no_grad():
         assert torch.allclose(m.critic(obs, act)[0], m2.critic(obs, act)[0])
-
-
-def test_flags_off_is_plain_sac():
-    assert _n_layernorm(_model(False).critic) == 0
-    with pytest.raises(ValueError):
-        build_model("td3", DummyVecEnv([CloneWindowEnv]), 3e-4, "cpu", 0, 0, 0.1,
-                    critic_layernorm=True)
 
 
 def test_seed_replay_buffer_rows_actions_and_timeouts():

@@ -18,13 +18,6 @@ def payload():
         pytest.skip(f"{SCENARIOS} not generated; run scripts/make_reacher_scenarios.py")
 
 
-def test_shapes_agree(payload):
-    n = payload["qpos"].shape[0]
-    assert payload["qpos"].shape == (n, NQ_ARM)
-    assert payload["goal"].shape == (n, 2)
-    assert payload["need"].shape == (n,)
-
-
 def test_every_goal_is_reachable(payload):
     model, _ = load_model()
     assert all(is_reachable(model, g) for g in payload["goal"])

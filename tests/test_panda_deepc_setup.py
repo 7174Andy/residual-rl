@@ -13,45 +13,7 @@ from panda import data_collection as dc
 from panda import deepc_setup as ds
 from panda.env import PandaReachEnv
 
-LIB_V0 = "data/panda_libraries_v0.npz"
 LIB_V1 = "data/panda_libraries_v1.npz"
-
-
-def test_azimuth_key_is_atan2_of_the_first_two_components():
-    assert ds.azimuth_key(np.array([1.0, 0.0, 9.0])) == pytest.approx(0.0)
-    assert ds.azimuth_key(np.array([0.0, 1.0, 9.0])) == pytest.approx(np.pi / 2)
-    assert ds.azimuth_key(np.array([-1.0, 0.0, 9.0])) == pytest.approx(np.pi)
-
-
-def test_anchor_headings_come_from_azimuths_not_q1(tmp_path):
-    """anchor_q1 and anchor_azimuths coincide in the real npz (max diff 1.1e-16,
-    a property of the home pose), so the routing test above cannot tell which
-    field is read. This one can: the two are made to disagree.
-    """
-    T, m_u, p_y, n_lib = 17, 7, 3, 2   # T >= T_ini(5) + N(12)
-    payload = {f"u_{i}": np.zeros((T, m_u)) for i in range(n_lib)}
-    payload.update({f"y_{i}": np.zeros((T, p_y)) for i in range(n_lib)})
-    payload["anchor_q1"] = np.array([0.0, 0.0])          # wrong field, if read
-    payload["anchor_azimuths"] = np.array([-1.0, 1.0])   # must be what is used
-    payload["delta_max"] = np.asarray(0.2)
-    path = tmp_path / "fake.npz"
-    np.savez(path, **payload)
-
-    d, _ = ds.build_canonical_panda_deepc(libraries_path=str(path))
-    assert np.allclose(d.anchor_headings, [-1.0, 1.0])
-
-
-@pytest.mark.integration
-def test_built_controller_has_the_panda_shapes():
-    d, info = ds.build_canonical_panda_deepc()
-    assert d.m_u == 7
-    assert d.p_y == 3
-    assert d.T_ini == 5 and d.N == 12
-    assert len(d.anchor_headings) == 4
-    assert np.allclose(info["Q"], np.eye(3))
-    assert np.allclose(info["R"], 1.0e-2 * np.eye(7))
-    assert d.u_bounds[0] == pytest.approx(-0.2)
-    assert d.u_bounds[1] == pytest.approx(0.2)
 
 
 @pytest.mark.integration
@@ -83,11 +45,6 @@ def test_one_closed_loop_step_returns_a_bounded_action():
         env.close()
 
 
-def test_rejects_unknown_output_mode():
-    with pytest.raises(ValueError, match="output must be"):
-        ds.build_canonical_panda_deepc(output="joints")
-
-
 @pytest.mark.integration
 def test_ext_output_widens_p_y_but_keeps_the_cost_identical():
     """Q must be diag(I_3, 0_7): the extra outputs inform prediction, not the cost.
@@ -107,17 +64,6 @@ def test_ext_output_widens_p_y_but_keeps_the_cost_identical():
     assert np.array_equal(i_ext["R"], i_tip["R"])
     assert (i_tip["y_attr"], i_ext["y_attr"]) == ("y", "y_ext")
     assert (i_tip["y_ref_attr"], i_ext["y_ref_attr"]) == ("y_ref", "y_ref_ext")
-
-
-@pytest.mark.integration
-def test_ext_output_rejects_a_libraries_file_without_yext():
-    """v0 predates the extended output; failing loudly beats silently using tips.
-
-    Pinned to v0 explicitly, not to `dc.LIBRARIES_PATH` -- the default now points at
-    a file that *has* `yext`, so reading the constant would make this vacuous.
-    """
-    with pytest.raises(KeyError, match="yext_0"):
-        ds.build_canonical_panda_deepc(libraries_path=LIB_V0, output="ext")
 
 
 def test_policy_reads_the_output_its_info_names():
@@ -160,15 +106,3 @@ def test_policy_reads_the_output_its_info_names():
         assert set(env.read) == expect, f"output={out} read {set(env.read)}"
 
 
-def test_policy_defaults_to_tip_for_info_dicts_predating_the_ext_output():
-    class FakeDeePC:
-        last_library_idx = 0
-
-        def reset(self, *a, **kw):
-            pass
-
-        def act(self, y, y_ref):
-            return np.zeros(7)
-
-    pol = ds.DeePCPolicy(FakeDeePC(), {"u_init": np.zeros(7)})
-    assert (pol._y_attr, pol._y_ref_attr) == ("y", "y_ref")

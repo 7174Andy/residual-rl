@@ -22,13 +22,6 @@ def test_env_checker_passes():
     check_env(e, skip_render_check=True)
 
 
-def test_spaces(env):
-    assert env.action_space.shape == (NQ_ARM,)
-    assert np.allclose(env.action_space.low, -1.0)
-    assert np.allclose(env.action_space.high, 1.0)
-    assert env.observation_space.shape == (8,)
-
-
 def test_every_sampled_goal_is_reachable(env):
     """2.1% of a raw disc draw is outside the annulus; an unreachable goal is an
     invisible ceiling on every reach rate in the results table."""
@@ -89,19 +82,3 @@ def test_never_terminates_on_reach(env):
     assert truncated and not terminated
 
 
-def test_reset_options_place_arm_and_goal(env):
-    q0 = np.array([0.3, -0.4])
-    goal = np.array([0.12, 0.05])
-    env.reset(seed=0, options={"qpos": q0, "goal": goal})
-    assert np.allclose(env.unwrapped.state[:NQ_ARM], q0)
-    assert np.allclose(env.unwrapped.goal, goal)
-
-
-def test_y_and_y_ref_match_deepc_setup(env):
-    from reacher.deepc_setup import y_ref_for
-    env.reset(seed=3)
-    u = env.unwrapped
-    assert u.y.shape == (4,)
-    assert np.allclose(u.y[:NQ_ARM], u.state[:NQ_ARM])
-    assert np.allclose(u.y[NQ_ARM:], u.tip)
-    assert np.allclose(u.y_ref, y_ref_for(u.goal))

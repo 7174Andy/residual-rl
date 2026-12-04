@@ -355,7 +355,7 @@ Two consequences worth knowing:
 ### The validity radius is ~0.5 rad on both arms
 
 Open-loop skill and direction quality vs distance from the nearest anchor
-(`scripts/run_reacher_deepc.py`, `scripts/verify_libraries.py` for the Panda):
+(`scripts/run_reacher_deepc.py`; the Panda's `verify_libraries.py` was removed with the anchor pipeline):
 
 | radius (rad) | Panda skill | Reacher skill | Panda cos | Reacher cos |
 |---|---|---|---|---|

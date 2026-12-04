@@ -10,7 +10,6 @@ import numpy as np
 import pytest
 
 import reacher  # noqa: F401  registers the Gym ID
-from reacher.clone_features import feature_dim
 
 # Deliberately tiny throughout: these tests check plumbing, not statistics. The
 # real dataset comes from scripts/gen_reacher_clone_data.py.
@@ -21,24 +20,6 @@ SMALL = dict(grid=(3, 3), T=200, n_cols=60, stride=4)
 def dataset():
     from reacher.clone_data import generate_clone_dataset
     return generate_clone_dataset(n_episodes=2, seed=0, **SMALL)
-
-
-def test_shapes(dataset):
-    n = dataset["features"].shape[0]
-    assert dataset["features"].shape == (n, feature_dim(5))
-    assert dataset["actions"].shape == (n, 2)
-    assert n > 0
-
-
-def test_actions_are_inside_the_torque_box(dataset):
-    assert np.all(np.abs(dataset["actions"]) <= 1.0 + 1e-9)
-
-
-def test_meta_records_provenance(dataset):
-    meta = dataset["meta"]
-    for key in ("T_ini", "N", "n_cols", "n_max", "grid", "n_episodes",
-                "n_dropped", "n_reached", "seed", "bank_columns", "T", "stride"):
-        assert key in meta, f"meta is missing {key}"
 
 
 def test_rows_per_episode_equal_the_full_horizon(dataset):

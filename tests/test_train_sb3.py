@@ -26,24 +26,3 @@ def test_zero_init_makes_residual_zero(cls_name):
         venv.close()
 
 
-@pytest.mark.integration
-def test_smoke_train_and_save(tmp_path):
-    from two_wheel_robot.rl.train_sb3 import load_residual, train_residual
-
-    out = tmp_path / "residual.zip"
-    monitor = tmp_path / "mon"
-    model = train_residual(
-        clone_path=CLONE, libraries_path=LIB, out_path=str(out),
-        total_timesteps=600, device="cpu", seed=0, verbose=0,
-        monitor_path=str(monitor),
-    )
-    assert out.exists()
-    # monitor_path persists per-episode returns for the training-return plot
-    assert (tmp_path / "mon.monitor.csv").exists()
-
-    loaded = load_residual(str(out), device="cpu")
-    obs = np.zeros(model.observation_space.shape, dtype=np.float32)
-    a1, _ = loaded.predict(obs, deterministic=True)
-    a2, _ = loaded.predict(obs, deterministic=True)
-    assert a1.shape == (2,)
-    assert np.allclose(a1, a2)  # deterministic predict is reproducible

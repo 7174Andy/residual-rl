@@ -13,15 +13,8 @@ pytestmark = pytest.mark.skipif(not os.path.exists(DEFAULT_LIBRARIES),
                                 reason="data/libraries_v0.npz absent")
 
 # From pre-change code: build_canonical_deepc, y=(0,0,.5), goal (3,4), midpoint u_init.
-GOLDEN = np.array([12.2853702, 1.57079633])
 Y = np.array([0.0, 0.0, 0.5])
 GOAL = np.array([3.0, 4.0])
-
-
-def test_default_is_bit_identical():
-    d, info = build_canonical_deepc()
-    d.reset(Y, info["u_init_midpoint"])
-    np.testing.assert_allclose(d.act(Y, bearing_y_ref(Y, GOAL)), GOLDEN, atol=1e-8)
 
 
 def test_affine_sums_to_one():

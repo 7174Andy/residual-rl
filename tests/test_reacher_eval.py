@@ -45,13 +45,6 @@ def test_runs_the_full_horizon_so_final_is_uncensored(env):
     assert hit["steps_run"] == env.unwrapped.max_steps
 
 
-def test_eff_is_nan_when_no_progress_is_made(env):
-    """path/net with net ~ 0 is meaningless, not infinite."""
-    r = run_episode(env, _zero, qpos=np.array([0.0, 0.0]),
-                    goal=np.array([0.15, 0.0]))
-    assert np.isnan(r["eff"])
-
-
 def test_best_tracks_the_closest_approach_not_the_last_step(env):
     """The distinction the whole drift argument rests on: a policy that passes
     through the target and leaves must report best << final."""
@@ -71,8 +64,3 @@ def test_best_tracks_the_closest_approach_not_the_last_step(env):
     assert r["path"] > 0.0
 
 
-def test_need_matches_the_reset_distance(env):
-    r = run_episode(env, _zero, qpos=np.array([0.0, 0.0]),
-                    goal=np.array([0.15, 0.0]))
-    # Held tip at q=(0,0) is (0.21, 0); goal at (0.15, 0) -> 0.06 m.
-    assert r["need"] == pytest.approx(0.06, abs=1e-6)

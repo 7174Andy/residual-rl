@@ -43,7 +43,6 @@ class ResidualDeePCEnv(gym.Env):
         include_base_in_obs: bool = True,
         device: str = "cpu",
         render_mode: Optional[str] = None,
-        perturb=None,
         reward: str = "deepc",
     ):
         super().__init__()
@@ -65,11 +64,6 @@ class ResidualDeePCEnv(gym.Env):
             "TwoWheelGoal-v0", action_bounds=self.action_bounds, render_mode=render_mode,
             reward=reward,
         )
-        # `perturb` (optional): callable wrapping the inner env for robustness
-        # benchmarking (see env/perturbations.py). `base` stays the unwrapped env, so
-        # the clone and the past-buffer slide are unaffected by the wrapper chain.
-        if perturb is not None:
-            self.env = perturb(self.env)
         self.base = cast(UnicycleGoalEnv, self.env.unwrapped)
 
         # Residual action in [-1, 1]^2.

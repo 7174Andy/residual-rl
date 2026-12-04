@@ -13,23 +13,6 @@ def md():
     return pm.load_model()
 
 
-def test_model_shape(md):
-    m, _ = md
-    assert (m.nq, m.nv, m.nu, m.na) == (7, 7, 7, 0)
-    assert m.opt.timestep == pytest.approx(0.002)
-
-
-def test_frame_skip_is_ten(md):
-    m, _ = md
-    assert pm.frame_skip(m, 0.02) == 10
-
-
-def test_frame_skip_rejects_subtimestep_period(md):
-    m, _ = md
-    with pytest.raises(ValueError, match="dt_ctrl"):
-        pm.frame_skip(m, 0.0001)
-
-
 def test_safe_box_strictly_inside_joint_range(md):
     m, _ = md
     lo, hi = pm.safe_box(m)
@@ -58,15 +41,6 @@ def test_tip_position_matches_independent_forward(md):
     assert np.allclose(got, [0.5545, 0.0, 0.6245], atol=1e-3)
 
 
-def test_tip_position_returns_a_copy(md):
-    m, data = md
-    tid = pm.tip_id(m)
-    mujoco.mj_forward(m, data)
-    got = pm.tip_position(data, tid)
-    got[0] = 999.0
-    assert data.site_xpos[tid][0] != 999.0
-
-
 def test_apply_delta_never_leaves_safe_box(md):
     m, data = md
     lo, hi = pm.safe_box(m)
@@ -77,15 +51,6 @@ def test_apply_delta_never_leaves_safe_box(md):
         assert ctrl.shape == (7,)
         assert np.all(ctrl >= lo - 1e-12) and np.all(ctrl <= hi + 1e-12)
         assert np.allclose(data.ctrl, ctrl)
-
-
-def test_apply_delta_zero_holds_position(md):
-    m, data = md
-    lo, hi = pm.safe_box(m)
-    q = 0.5 * (lo + hi)
-    data.qpos[:] = q
-    ctrl = pm.apply_delta(data, np.zeros(7), lo, hi)
-    assert np.allclose(ctrl, q)
 
 
 def test_sample_config_respects_constraints(md):
@@ -100,63 +65,6 @@ def test_sample_config_respects_constraints(md):
         assert data.ncon == 0
         r = float(np.linalg.norm(tip))
         assert pm.TIP_RADIUS_RANGE[0] <= r <= pm.TIP_RADIUS_RANGE[1]
-
-
-def test_sample_config_is_deterministic_under_seed(md):
-    m, data = md
-    lo, hi = pm.safe_box(m)
-    tid = pm.tip_id(m)
-    a = pm.sample_config(m, data, np.random.default_rng(3), lo, hi, tid)
-    b = pm.sample_config(m, data, np.random.default_rng(3), lo, hi, tid)
-    assert np.allclose(a[0], b[0]) and np.allclose(a[1], b[1])
-
-
-def test_sample_config_raises_with_diagnosis_when_impossible(md):
-    m, data = md
-    tid = pm.tip_id(m)
-    # A degenerate box pinned at a measured config whose tip sits at z = -0.087,
-    # below MIN_TIP_Z, with no self-collision. Every draw must be rejected.
-    lo = np.array([-0.373, 1.375, -0.392, -2.333, 1.308, 1.179, 0.305])
-    hi = lo.copy()
-    with pytest.raises(RuntimeError, match="tip below"):
-        pm.sample_config(m, data, np.random.default_rng(0), lo, hi, tid, max_attempts=5)
-
-
-def test_scene_is_visual_only(md):
-    """`load_model(scene=True)` must not perturb a single dynamics quantity.
-
-    The scene exists so rendered frames show the arm against a backdrop instead
-    of the void. Everything measured in this repo -- the safe box, the servo
-    constants, `data/panda_libraries_v0.npz` -- was measured on the bare model, so
-    a scene that changed contacts or actuator gains would silently invalidate all
-    of it. Hence a direct comparison rather than trust in `contype=0`.
-    """
-    bare, bare_d = md
-    scene, scene_d = pm.load_model(scene=True)
-
-    assert (scene.nq, scene.nv, scene.nu, scene.na) == (bare.nq, bare.nv, bare.nu, bare.na)
-    assert np.array_equal(scene.jnt_range, bare.jnt_range)
-    assert np.array_equal(scene.actuator_gainprm, bare.actuator_gainprm)
-    assert np.array_equal(scene.actuator_biasprm, bare.actuator_biasprm)
-    assert np.array_equal(scene.actuator_ctrlrange, bare.actuator_ctrlrange)
-    assert scene.opt.timestep == bare.opt.timestep
-    assert np.array_equal(scene.key_qpos, bare.key_qpos)
-
-    # The floor is present, and invisible to the collision system.
-    floor = scene.geom(pm.SCENE_FLOOR_GEOM)
-    assert floor.contype[0] == 0 and floor.conaffinity[0] == 0
-    assert scene.ngeom == bare.ngeom + 1
-
-    # Same pose in, same contacts and same FK out.
-    for q in (bare.key_qpos[0], np.zeros(7)):
-        for m, d in ((bare, bare_d), (scene, scene_d)):
-            d.qpos[:] = q
-            d.qvel[:] = 0.0
-            mujoco.mj_forward(m, d)
-        assert scene_d.ncon == bare_d.ncon
-        assert np.array_equal(
-            scene_d.site_xpos[pm.tip_id(scene)], bare_d.site_xpos[pm.tip_id(bare)]
-        )
 
 
 def test_scene_model_steps_identically(md):

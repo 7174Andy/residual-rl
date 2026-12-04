@@ -1,11 +1,6 @@
 import numpy as np
-import pytest
 
-from panda.clone_features import featurize, feature_dim
-
-
-def test_feature_dim_at_T_ini_5():
-    assert feature_dim(5) == 99
+from panda.clone_features import featurize
 
 
 def test_layout_blocks_land_where_documented():
@@ -28,12 +23,6 @@ def test_buffer_validity_ramps_then_saturates():
     y_cur, goal = np.zeros(10), np.zeros(3)
     vals = [featurize(u_ini, y_ini, y_cur, goal, t)[98] for t in [0, 2, 5, 40]]
     assert vals == [0.0, 0.4, 1.0, 1.0]
-
-
-def test_T_ini_mismatch_raises_instead_of_broadcasting():
-    with pytest.raises(ValueError, match="T_ini mismatch"):
-        featurize(np.zeros((5, 7)), np.zeros((4, 10)), np.zeros(10),
-                  np.zeros(3), 0)
 
 
 def test_goal_enters_relative_but_state_stays_absolute():

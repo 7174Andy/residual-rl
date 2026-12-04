@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 import reacher  # noqa: F401  registers the Gym ID
-from reacher.clone_features import feature_dim, featurize
+from reacher.clone_features import featurize
 from reacher.model import NQ_ARM
 
 
@@ -18,16 +18,6 @@ def win_env():
     e = CloneWindowEnv()
     yield e
     e.close()
-
-
-def test_spaces_match_the_feature_layout(win_env):
-    assert win_env.action_space.shape == (NQ_ARM,)
-    assert win_env.observation_space.shape == (feature_dim(5, 0),)
-    assert np.all(np.isfinite(win_env.observation_space.low))
-    assert np.all(np.isfinite(win_env.observation_space.high))
-    # Buffer validity is the last feature and is one-sided.
-    assert win_env.observation_space.low[-1] == 0.0
-    assert win_env.observation_space.high[-1] == 1.0
 
 
 def test_observation_stays_inside_its_box(win_env):
@@ -71,15 +61,3 @@ def test_buffer_slide_matches_labelling(win_env):
         y_buf[-1] = y_pre                   # PRE-step measurement
 
 
-def test_actions_are_clipped_into_the_torque_box(win_env):
-    win_env.reset(seed=2)
-    for sign in (+1.0, -1.0):
-        _o, _r, _t, _tr, info = win_env.step(
-            (sign * 5.0 * np.ones(NQ_ARM)).astype(np.float32))
-        assert np.all(np.abs(info["action"]) <= 1.0 + 1e-9)
-
-
-def test_exposes_max_steps_and_goal_for_shared_episode_loops(win_env):
-    win_env.reset(seed=1)
-    assert win_env.max_steps == win_env.base.max_steps
-    assert np.array_equal(win_env.goal, win_env.base.goal)

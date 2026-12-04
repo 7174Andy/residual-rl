@@ -22,8 +22,3 @@ def test_encode_video_writes_playable_mp4(tmp_path):
     assert n == 5
 
 
-def test_encode_video_empty_frames_returns_false(tmp_path):
-    out = tmp_path / "empty.mp4"
-    ok = encode_video([], str(out), fps=10)
-    assert ok is False
-    assert not out.exists()

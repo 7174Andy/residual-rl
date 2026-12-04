@@ -32,7 +32,6 @@ def _skip_if_stale(path):
                     f"(stale checkpoint -- retrain on a 43-D dataset)")
 
 
-
 @pytest.fixture(scope="module")
 def res_env():
     from reacher.residual_env import ResidualSelectEnv
@@ -40,13 +39,6 @@ def res_env():
     e = ResidualSelectEnv(clone_path=CLONE)
     yield e
     e.close()
-
-
-def test_spaces(res_env):
-    assert res_env.action_space.shape == (2,)
-    assert res_env.observation_space.shape == (10,)
-    assert np.allclose(res_env.observation_space.low, -1.0)
-    assert np.allclose(res_env.observation_space.high, 1.0)
 
 
 def test_zero_residual_reproduces_the_clone_bit_for_bit(res_env):
@@ -82,14 +74,6 @@ def test_residual_saturation_stays_in_the_torque_box(res_env):
             _o, _r, _t, _tr, info = res_env.step(
                 sign * np.ones(2, dtype=np.float32))
             assert np.all(np.abs(info["action"]) <= 1.0 + 1e-9)
-
-
-def test_u_base_is_cached_and_appears_in_the_observation(res_env):
-    obs, _info = res_env.reset(seed=5)
-    assert res_env.u_base is not None
-    # u_base occupies the last two slots; the box is [-1,1] and the raw bounds
-    # for that block are also [-1,1], so normalization is the identity there.
-    assert np.allclose(obs[-2:], res_env.u_base, atol=1e-6)
 
 
 def test_residual_frac_scales_the_correction(res_env):

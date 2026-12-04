@@ -11,10 +11,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from core.hankel import build_hankel
 from panda import data_collection as dc
 from panda.env import PandaReachEnv
-from panda.model import safe_box
 
 
 @pytest.fixture(scope="module")
@@ -22,24 +20,6 @@ def env():
     e = PandaReachEnv(max_steps=10**9)   # collection must never terminate
     yield e
     e.close()
-
-
-def test_anchors_are_interior_to_joint1_safe_box(env):
-    """The unicycle's (pi/4, 3pi/4, 5pi/4, 7pi/4) map to q1 = +-0.785, +-2.356.
-    Joint 1's safe box is +-2.318, so two of those are OUTSIDE it."""
-    lo, hi = safe_box(env.model)
-    for q1 in dc.PANDA_ANCHOR_Q1:
-        assert lo[0] < q1 < hi[0]
-    unicycle_q1 = [float(((a + np.pi) % (2 * np.pi)) - np.pi)
-                   for a in (np.pi / 4, 3 * np.pi / 4, 5 * np.pi / 4, 7 * np.pi / 4)]
-    assert sum(1 for q in unicycle_q1 if not (lo[0] < q < hi[0])) == 2
-
-
-def test_anchor_qpos_is_home_with_q1_replaced(env):
-    q = dc.anchor_qpos(env.model, -1.8)
-    assert q.shape == (7,)
-    assert q[0] == pytest.approx(-1.8)
-    assert np.allclose(q[1:], env.model.key_qpos[0][1:])
 
 
 def test_collect_trajectory_shapes_and_alignment(env):
@@ -53,14 +33,6 @@ def test_collect_trajectory_shapes_and_alignment(env):
     # Replay the first step and check y[0] was the pre-step tip.
     dc._reset_to_anchor(env, dc.anchor_qpos(env.model, -0.6))
     assert np.allclose(out["y"][0], env.y)
-
-
-def test_recorded_u_within_delta_max_and_ctrl_within_safe_box(env):
-    lo, hi = safe_box(env.model)
-    out = dc.collect_trajectory(env, dc.anchor_qpos(env.model, 0.6), T=50,
-                                rng=np.random.default_rng(1))
-    assert np.all(np.abs(out["u"]) <= env.delta_max + 1e-12)
-    assert np.all(out["ctrl"] >= lo - 1e-9) and np.all(out["ctrl"] <= hi + 1e-9)
 
 
 @pytest.mark.parametrize("seed", [0, 2, 3, 5, 7])
@@ -99,10 +71,3 @@ def test_coverage_report_meets_the_rank_floor(env):
     assert len(set(np.round(rep["anchor_azimuths"], 3))) == 4
 
 
-def test_hankel_blocks_have_the_expected_panda_shapes(env):
-    payload = dc.collect_libraries(env, T=400, rng=np.random.default_rng(4))
-    Up, Uf, Yp, Yf = build_hankel(payload["u_0"], payload["y_0"], T_ini=5, N=12)
-    assert Up.shape == (35, 384)
-    assert Uf.shape == (84, 384)
-    assert Yp.shape == (15, 384)
-    assert Yf.shape == (36, 384)

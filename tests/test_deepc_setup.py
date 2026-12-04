@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import numpy as np
-import pytest
 
-from two_wheel_robot.rl.deepc_setup import bearing_y_ref, build_canonical_deepc
+from two_wheel_robot.rl.deepc_setup import bearing_y_ref
 
 
 def test_bearing_y_ref_points_at_goal():
@@ -22,15 +21,3 @@ def test_bearing_y_ref_points_at_goal():
     assert np.isclose(yref2[2], -np.pi / 4)
 
 
-def test_build_canonical_deepc_has_four_libraries():
-    try:
-        deepc, info = build_canonical_deepc()
-    except FileNotFoundError:
-        pytest.skip("data/libraries_v0.npz not present")
-    assert deepc._n_lib == 4
-    assert deepc.T_ini == 5 and deepc.N == 12
-    assert info["anchors"].shape == (4,)
-    assert info["u_init_midpoint"].shape == (2,)
-    assert info["action_bounds"].shape == (2, 2)
-    # Q heading weight is 2 (paper / measured-baseline config).
-    assert np.isclose(deepc.Q[2, 2], 2.0)

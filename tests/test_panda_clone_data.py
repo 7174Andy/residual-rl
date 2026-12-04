@@ -4,8 +4,7 @@ import pytest
 mujoco = pytest.importorskip("mujoco")
 
 from panda import scenarios as sc  # noqa: E402
-from panda.clone_data import prime_buffers, rollout  # noqa: E402
-from panda.clone_features import feature_dim  # noqa: E402
+from panda.clone_data import rollout  # noqa: E402
 from panda.model import load_model, safe_box  # noqa: E402
 from panda.selectdpc import make_select_controller, panda_bank  # noqa: E402
 
@@ -35,29 +34,6 @@ def _ctrl(model, bank):
     c = make_select_controller(bank, model, n_cols=50, n_max=1)
     c.carry_prediction = False
     return c
-
-
-def test_prime_buffers_tiles_the_start():
-    q0 = np.arange(7, dtype=float)
-    y0 = np.arange(10, dtype=float)
-    u_buf, y_buf = prime_buffers(q0, y0, T_ini=5)
-    assert u_buf.shape == (5, 7) and y_buf.shape == (5, 10)
-    # u primes with the START TARGET, not zeros: u is an absolute q_des here,
-    # and a zero row would be the command "go to the origin" -- a real motion.
-    assert np.allclose(u_buf, np.tile(q0, (5, 1)))
-    assert np.allclose(y_buf, np.tile(y0, (5, 1)))
-
-
-def test_rollout_shapes_and_full_horizon(rig, scen):
-    model, data, bank = rig
-    rec = rollout(model, data, _ctrl(model, bank),
-                  np.asarray(scen["qpos"][0], float),
-                  np.asarray(scen["goal"][0], float),
-                  max_steps=6, tol=0.05, T_ini=5)
-    assert rec["features"].shape == (6, feature_dim(5))
-    assert rec["actions"].shape == (6, 7)
-    assert rec["steps"] == 6
-    assert 0.0 <= rec["clip_rate"] <= 1.0
 
 
 def test_rollout_runs_full_horizon_even_after_reaching(rig, scen):

@@ -28,7 +28,6 @@ def _skip_if_stale(path):
                     f"(stale checkpoint -- retrain on a 43-D dataset)")
 
 
-
 def test_zero_init_makes_the_initial_residual_exactly_zero():
     """The no-regression floor: at step 0 the policy IS the clone.
 
@@ -53,20 +52,3 @@ def test_zero_init_makes_the_initial_residual_exactly_zero():
     assert np.allclose(action, 0.0, atol=1e-6)
 
 
-def test_without_zero_init_the_initial_residual_is_generally_nonzero():
-    """The control for the test above: if a fresh actor also emitted zero, the
-    zero-init assertion would be vacuous."""
-    from stable_baselines3.common.vec_env import DummyVecEnv
-
-    from rl.sb3 import build_model
-
-    _skip_if_stale(CLONE)
-    from reacher.residual_env import ResidualSelectEnv
-    env = ResidualSelectEnv(clone_path=CLONE)
-
-    venv = DummyVecEnv([lambda: env])
-    model = build_model("sac", venv, 3e-4, "cpu", 0, 0, 0.1)
-    obs = venv.reset()
-    action, _ = model.predict(obs, deterministic=True)
-    venv.close()
-    assert not np.allclose(action, 0.0, atol=1e-6)

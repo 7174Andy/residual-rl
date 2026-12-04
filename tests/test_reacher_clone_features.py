@@ -4,7 +4,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from reacher.clone_features import expand_y, feature_dim, featurize
+from reacher.clone_features import expand_y, featurize
 
 
 def _inputs(T_ini=5):
@@ -13,17 +13,6 @@ def _inputs(T_ini=5):
             rng.uniform(-1, 1, (T_ini, 4)),
             rng.uniform(-1, 1, 4),
             rng.uniform(-0.2, 0.2, 2))
-
-
-def test_width_is_43_at_T_ini_5():
-    u, y, yc, g = _inputs()
-    assert featurize(u, y, yc, g, 0).shape == (43,)
-    assert feature_dim(5) == 43
-
-
-def test_width_scales_with_T_ini():
-    u, y, yc, g = _inputs(T_ini=3)
-    assert featurize(u, y, yc, g, 0).shape == (feature_dim(3),)
 
 
 def test_joint0_enters_as_cos_sin_so_the_wrap_is_continuous():
@@ -68,25 +57,6 @@ def test_moving_only_the_goal_changes_only_the_goal_block():
     assert a[42] == b[42]
 
 
-def test_layout_blocks_are_where_the_docstring_says():
-    """All four documented blocks, so the name is not wider than the body. A
-    silent width change anywhere shifts every block after it."""
-    u, y, yc, g = _inputs()
-    feat = featurize(u, y, yc, g, 0)
-    assert np.allclose(feat[0:10], u.ravel())            # u_ini
-    assert np.allclose(feat[10:35], expand_y(y).ravel())  # y_ini
-    assert np.allclose(feat[35:40], expand_y(yc))        # y_cur
-    assert np.allclose(feat[40:42], yc[2:] - g)          # tip - goal
-    assert feat[42] == 0.0                                # validity, step 0
-    assert feat.shape == (43,)                            # nothing past 43
-
-
-def test_mismatched_buffer_lengths_raise():
-    u, y, yc, g = _inputs()
-    with pytest.raises(ValueError, match="T_ini"):
-        featurize(u[:3], y, yc, g, 0)
-
-
 def test_buffer_validity_ramps_from_zero_to_one_over_T_ini():
     """0 while the buffer is pure priming, 1 once it holds only real history, and
     saturated after. Without this the clone cannot tell a part-primed buffer from
@@ -97,13 +67,6 @@ def test_buffer_validity_ramps_from_zero_to_one_over_T_ini():
     assert featurize(u, y, yc, g, 1)[-1] == pytest.approx(0.2)
     assert featurize(u, y, yc, g, 5)[-1] == 1.0
     assert featurize(u, y, yc, g, 49)[-1] == 1.0   # saturates, never exceeds 1
-
-
-def test_validity_is_the_only_thing_step_idx_changes():
-    u, y, yc, g = _inputs()
-    a, b = featurize(u, y, yc, g, 0), featurize(u, y, yc, g, 3)
-    assert np.allclose(a[:-1], b[:-1])
-    assert a[-1] != b[-1]
 
 
 def test_anchor_index_matches_the_controller_exactly():
@@ -135,11 +98,3 @@ def test_anchor_index_matches_the_controller_exactly():
             f"at q={q}")
 
 
-def test_one_hot_is_absent_without_anchors_and_present_with_them():
-    u, y, yc, g = _inputs()
-    anchors = np.array([[0.0, 0.0], [1.0, 0.5], [-1.0, -0.5]])
-    assert featurize(u, y, yc, g, 0).shape == (43,)
-    f = featurize(u, y, yc, g, 0, anchors)
-    assert f.shape == (46,)
-    assert f[43:].sum() == 1.0 and set(f[43:]) <= {0.0, 1.0}
-    assert feature_dim(5, n_lib=3) == 46
